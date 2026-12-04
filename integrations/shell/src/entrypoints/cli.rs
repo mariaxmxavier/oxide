@@ -309,7 +309,10 @@ fn discover(context: &Context<'_>) -> Report {
             output.insert("source".to_owned(), Value::String(report.shell.source));
             output.insert(
                 "codex_version".to_owned(),
-                report.codex_version.clone().map_or(Value::Null, Value::String),
+                report
+                    .codex_version
+                    .clone()
+                    .map_or(Value::Null, Value::String),
             );
             Report::ok(output, detail).with_warnings(warnings)
         }

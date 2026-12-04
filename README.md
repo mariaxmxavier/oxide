@@ -1,5 +1,104 @@
 # oxide
-High-performance infrastructure for AI coding agents on native Windows.  Oxide is a modular, deterministic and token-efficient toolkit designed to configure, extend and orchestrate Codex and Claude Code, combining Rust's execution performance with Python's AI ecosystem.
+
+High-performance infrastructure for AI coding agents on native Windows. Oxide is a modular, deterministic and token-efficient toolkit designed to configure, extend and orchestrate Codex and Claude Code, combining Rust's execution performance with Python's AI ecosystem.
+
+Oxide's installer is the `oxide` command (crate `cli/`). It sets up the Sill Bash runtime, the Oxide shims, the log layout and the agent configuration in one run, and prints each step as it goes, the same way a dotfiles install does.
+
+## Quick start
+
+1. Sign in to Git, Claude Code and Codex yourself, in PowerShell or bash. Oxide never logs in and never handles credentials. Git runs with `GIT_TERMINAL_PROMPT=0` and `GCM_INTERACTIVE=Never`, so a missing login fails instead of prompting.
+2. From the repository root, run:
+
+   ```powershell
+   .\bootstrap\windows\installation\Install-Oxide.ps1 -Verbose -Force
+   ```
+
+   The bootstrap installs `oxide` with `cargo install --locked` into `%USERPROFILE%\.oxide\bin` and then runs `oxide install --verbose --force`. You can also run the same command yourself once `oxide` is on PATH:
+
+   ```powershell
+   oxide install --verbose --force
+   ```
+
+3. Restart your terminal so PATH and `SILL_TRACE` take effect.
+4. Check the result at any time with `oxide status`.
+
+Requirements: Windows 10 or 11, the Rust toolchain (`cargo`) on PATH, `git.exe`, `curl.exe` and `tar.exe` (shipped with Windows 10 and later).
+
+## What gets installed and where
+
+Paths are relative to `%USERPROFILE%` (`~`) and `%LOCALAPPDATA%`. Nothing is written elsewhere, except the two user environment variables and the user PATH entry described below.
+
+| what | where |
+|---|---|
+| Oxide binaries (`oxide.exe`, `oxide-shell.exe`) | `~/.oxide/bin` |
+| Sill shim | `~/.oxide/bin/sill-bash.exe` |
+| Sill release (pinned in `dependencies/sill/dependency.toml`) | `%LOCALAPPDATA%\Oxide\sill\<version>\sill\` |
+| Sill release zip, SHA-256 checked | `%LOCALAPPDATA%\Oxide\sill\<version>\` |
+| Sill fork source and build | `%LOCALAPPDATA%\Oxide\src\sill` (or `--source`) |
+| Overwritten upstream files (kept as `*.orig`) | `%LOCALAPPDATA%\Oxide\sill\<version>\sill\` |
+| Environment backups, taken only when a value changes | `%LOCALAPPDATA%\Oxide\backups\<timestamp>\env.json` |
+| Runtime and install logs | `~/.oxide/logs` |
+| Claude Code shell and Codex `shell_path` | user environment and agent configuration (see below) |
+
+Steps, in order (`oxide install` prints each one):
+
+1. Read the pinned manifests (`dependencies/sill` and `dependencies/codex`).
+2. Download the Sill zip and verify its SHA-256 against the pin.
+3. Extract the zip.
+4. Obtain the Sill fork source at the pinned commit.
+5. Build the fork with `cargo build --release --locked`.
+6. Overlay the fork `bash.exe` as `bash.exe` and `sh.exe`.
+7. Install `oxide.exe` and `oxide-shell.exe` into `~/.oxide/bin`.
+8. Create `~/.oxide/bin/sill-bash.exe` (a symlink, or a hard link or copy when links are not allowed).
+9. Create the log layout under `~/.oxide/logs`.
+10. Validate the shell for Claude Code (`oxide-shell configure claude --dry-run`). This runs before any environment change.
+11. Set the user environment: `SILL_TRACE` and `CLAUDE_CODE_GIT_BASH_PATH`, and prepend `~/.oxide/bin` to the user PATH if it is absent. The Sill directory is never added to PATH.
+12. Write the Codex `[windows] shell_path` with `oxide-shell configure codex`.
+13. Verify the shell with `oxide-shell verify`.
+
+Each step first runs a read-only check. A satisfied step prints `skipped (already done)` and is not applied again, unless you pass `--force`.
+
+## Commands
+
+```
+oxide install   [--verbose] [--force] [--dry-run] [--home <dir>] [--local-app-data <dir>] [--source <dir>]
+oxide uninstall [--dry-run] [--home <dir>] [--local-app-data <dir>]
+oxide status    [--home <dir>] [--local-app-data <dir>]
+oxide --help
+```
+
+| flag | meaning |
+|---|---|
+| `--verbose` | print each child command line under its step, indented with `\|` |
+| `--force` | run every step, even when its check is satisfied |
+| `--dry-run` | run the checks only, print `planned` for each step, write nothing (no files, environment or logs) |
+| `--home <dir>` | base for `~/.oxide`. Default: `%USERPROFILE%` |
+| `--local-app-data <dir>` | base for the `Oxide\` folder. Default: `%LOCALAPPDATA%` |
+| `--source <dir>` | existing Sill fork checkout to build from, instead of cloning |
+
+When `--home` or `--local-app-data` is given, the user environment is not changed and the real `~/.codex` is not touched. Use these two flags to try Oxide in a temporary folder.
+
+Exit codes: `0` every step ok, skipped or warned; `1` a step failed (or `status` found a missing step); `2` usage error.
+
+Output: each step prints `[n/N] <name> ... <result>`, where the result is `ok`, `skipped (...)`, `warn: ...`, `FAILED: ...` or `planned: ...`. A warning never stops the run. A failure stops it, and the message says to fix the cause and rerun. Completed steps are skipped on the rerun.
+
+Every executed step is also appended to `~/.oxide/logs/oxide/installation.jsonl`.
+
+### Uninstall
+
+```powershell
+oxide uninstall
+```
+
+Restores `SILL_TRACE` and `CLAUDE_CODE_GIT_BASH_PATH` from the newest backup (or removes them when they were not set before), removes the `~/.oxide/bin` PATH entry, removes `sill-bash.exe` and `oxide-shell.exe`, and removes the installed Sill version folder. It keeps `%LOCALAPPDATA%\Oxide\src`, the other backups and the logs. The Codex `[windows] shell_path` is left in place; the summary says so. `oxide.exe` is still running during uninstall, so `~/.oxide/bin` may need to be removed by hand after the process exits.
+
+### Status
+
+```powershell
+oxide status
+```
+
+Runs the read-only check for every install step and prints each result. It changes nothing.
 
 ## Day-to-day use
 
@@ -14,4 +113,16 @@ After one install you don't run Oxide day to day. Use Claude Code and Codex as u
 | Something broke, or a new machine | `oxide install --force` |
 | Remove Oxide | `oxide uninstall` (restores your previous environment values) |
 
-Authentication is your responsibility: sign in to git, Claude Code and Codex in pwsh or bash beforehand. Oxide never handles credentials.
+Oxide always tracks the latest Codex release. The Codex `[windows] shell_path` patch is built on the `patch_base` tag in `dependencies/codex/dependency.toml`; a newer Codex is used anyway and only produces the "review needed" warning.
+
+## Credentials
+
+Oxide does not log in to Git, Claude Code or Codex, does not read or store tokens, and does not write credentials to any file, log or environment variable. Sign in beforehand in your own shell. Oxide's only network access is the pinned Sill download and the Git clone of the Sill fork, both with TLS 1.2 or later.
+
+## Repository layout
+
+- `cli/`: the `oxide` installer crate (domain, application, infrastructure and entrypoints layers).
+- `integrations/shell/`: `oxide-shell`, which configures Claude Code and Codex and verifies the shell.
+- `bootstrap/windows/`: PowerShell bootstrap scripts.
+- `dependencies/`: pinned Sill and Codex manifests.
+- `docs/`: phase 1 specification, decision records and integration research.
