@@ -345,19 +345,8 @@ fn configure(kind: CommandKind, options: &Options, context: &Context<'_>) -> Rep
         );
     };
     let warnings = codex_review_warnings(context.agents.installed_version(Agent::Codex).as_deref());
-    if !warnings.is_empty() {
-        let detail = format!("skipped configure codex: {}", warnings.join("; "));
-        let mut output = Map::new();
-        output.insert("dry_run".to_owned(), Value::Bool(dry_run.is_enabled()));
-        output.insert("changed".to_owned(), Value::Bool(false));
-        output.insert("applied".to_owned(), Value::Bool(false));
-        output.insert("backup".to_owned(), Value::Null);
-        output.insert(
-            "summary".to_owned(),
-            Value::String("skipped: Codex version needs patch review".to_owned()),
-        );
-        return Report::ok(output, detail).with_warnings(warnings);
-    }
+    // Latest-Codex policy: a version other than the patch base only warns; the
+    // key is still written (an unpatched Codex ignores it).
     let previous = context
         .files
         .read(&home.join(CONFIG_FILE))
@@ -404,7 +393,7 @@ fn configure(kind: CommandKind, options: &Options, context: &Context<'_>) -> Rep
         "diff".to_owned(),
         Value::Array(diff.into_iter().map(Value::String).collect()),
     );
-    Report::ok(output, detail)
+    Report::ok(output, detail).with_warnings(warnings)
 }
 
 fn configure_claude(shell: &ShellPath, dry_run: DryRun, context: &Context<'_>) -> Report {

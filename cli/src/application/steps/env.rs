@@ -7,9 +7,17 @@ use crate::application::steps::context::{Context, text};
 use crate::domain::env::{CLAUDE_CODE_GIT_BASH_PATH, PATH, PriorValue, SILL_TRACE};
 use crate::domain::outcome::StepOutcome;
 use crate::domain::plan::StepCheck;
+use crate::domain::step::StepId;
 
-/// Reason printed when overrides keep the user environment untouched.
-const OVERRIDES: &str = "overrides given: user environment not changed";
+/// Reason printed for the user-environment steps when `--home` or `--local-app-data` is
+/// given. The service reports it without reading or writing the user environment.
+pub const OVERRIDES_REASON: &str = "overrides: user environment untouched";
+
+/// True for the two steps that read or write the user environment (install and uninstall).
+#[must_use]
+pub const fn is_user_env(id: StepId) -> bool {
+    matches!(id, StepId::UserEnv | StepId::UninstallEnv)
+}
 
 /// Values Oxide sets, as strings.
 struct Desired {
@@ -103,7 +111,7 @@ pub fn user_env_check(cx: &Context<'_>) -> Result<StepCheck, String> {
 /// entry is prepended only when absent.
 pub fn user_env(cx: &Context<'_>) -> Result<StepOutcome, String> {
     if cx.options.has_overrides() {
-        return Ok(StepOutcome::Skipped(OVERRIDES.to_owned()));
+        return Ok(StepOutcome::Skipped(OVERRIDES_REASON.to_owned()));
     }
     let want = desired(cx);
     let bash = cx.installed_bash()?.display().to_string();
@@ -195,7 +203,7 @@ pub fn uninstall_env_check(cx: &Context<'_>) -> Result<StepCheck, String> {
 /// removes the `~/.oxide/bin` PATH entry, then deletes the backup.
 pub fn uninstall_env(cx: &Context<'_>) -> Result<StepOutcome, String> {
     if cx.options.has_overrides() {
-        return Ok(StepOutcome::Skipped(OVERRIDES.to_owned()));
+        return Ok(StepOutcome::Skipped(OVERRIDES_REASON.to_owned()));
     }
     let want = desired(cx);
     let backup = newest_backup(cx)?;

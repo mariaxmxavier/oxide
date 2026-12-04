@@ -1,6 +1,6 @@
 # Draft: upstream license request for Sill
 
-Status: DRAFT, NOT POSTED. Posting is the user's decision.
+Status: POSTED 2026-12-04 by the user: https://github.com/lemonadesaltbagel/sill/issues/3 (the posted text was edited by the user; this file keeps the draft)
 Target: https://github.com/lemonadesaltbagel/sill/issues (new issue)
 
 ---

@@ -23,3 +23,5 @@ Oxide owns rebasing the series on new tags (674 commits drift at time of writing
 ## Update 2026-12-04: fork location
 
 The Codex fork `github.com/mariaxmxavier/codex` is a separate repository, synced with `openai/codex`. The patch branches `oxide/sill-shell` (base `rust-v0.173.0`) and `oxide/sill-shell-0.174.0` live there. Nothing is pushed or PR'd to `openai/codex`.
+
+- 2026-12-04: the active patch branch is `oxide/sill-shell-0.174.0` (base `rust-v0.174.0`, commit `149d7406`); `oxide/sill-shell` on 0.173.0 is kept for history.

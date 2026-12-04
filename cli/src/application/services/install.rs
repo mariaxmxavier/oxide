@@ -7,7 +7,7 @@
 use crate::application::ports::Ports;
 use crate::application::ports::log::LogRecord;
 use crate::application::ports::reporter::Header;
-use crate::application::steps::{self, Context};
+use crate::application::steps::{self, Context, env};
 use crate::domain::options::Options;
 use crate::domain::outcome::{RunSummary, StepOutcome};
 use crate::domain::plan::StepCheck;
@@ -117,6 +117,9 @@ impl<'a> InstallService<'a> {
                 reporter.step_started(&label);
             }
             let outcome = match flow {
+                _ if env::is_user_env(id) && options.has_overrides() => {
+                    StepOutcome::Skipped(env::OVERRIDES_REASON.to_owned())
+                }
                 Flow::Status => status_outcome(&cx, id),
                 _ if options.dry_run => Self::dry_run_outcome(&cx, id),
                 _ => self.execute(&cx, id),

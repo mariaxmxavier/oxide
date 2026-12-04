@@ -2,7 +2,7 @@
 
 /// Codex release that the Oxide Codex patch is based on. Every other Codex
 /// version is reported for review until the patch is rebased onto it.
-pub const CODEX_PATCH_BASE: &str = "0.173.0";
+pub const CODEX_PATCH_BASE: &str = "0.174.0";
 
 /// Extracts the bare version number from a `--version` line such as `codex-cli 0.173.0`.
 #[must_use]

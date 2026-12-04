@@ -12,7 +12,7 @@ Oxide needs one native Windows Bash for Claude Code and Codex. Sill (`lemonadesa
 4. Oxide does not redistribute Sill sources, the zip, or binaries: the installer downloads the zip from upstream and builds the fork locally on the user's machine.
 
 ## Risk (accepted)
-Without a grant, modifying and redistributing Sill is not licensed; a private fork and local build is a gray area. Mitigations: no redistribution by Oxide, fork kept private-use scope, original notices intact. Follow-up: open an upstream issue asking the author for MIT/Apache-2.0 and record the answer here. Fallback if refused or if redistribution is needed: rebuild from brush (MIT) without Sill's adapter code.
+Without a grant, modifying and redistributing Sill is not licensed; a private fork and local build is a gray area. Mitigations: no redistribution by Oxide, fork kept private-use scope, original notices intact. Follow-up: upstream issue asking the author for MIT/Apache-2.0 is posted at https://github.com/lemonadesaltbagel/sill/issues/3; record the answer here. Fallback if refused or if redistribution is needed: rebuild from brush (MIT) without Sill's adapter code.
 
 ## Consequences
 Installer must verify the sha256 and fail closed. GPL tools stay in the upstream zip and are never repackaged. `dependencies/sill/dependency.toml` records `license.status = "absent-upstream"`.
@@ -22,5 +22,5 @@ Installer must verify the sha256 and fail closed. GPL tools stay in the upstream
 - The Sill fork is a public, separate repository (`mariaxmxavier/sill`), kept in sync with upstream (`lemonadesaltbagel/sill`). Nothing is pushed or PR'd to upstream; upstream remotes have push disabled.
 - Oxide's own changes are MIT, granted by `LICENSE-OXIDE-CHANGES` in the fork. That file covers only the changes on `oxide/main`.
 - Upstream Sill code stays unlicensed until its author grants a license. Oxide cannot relicense it.
-- Next step: the upstream issue in `docs/integrations/sill/upstream-license-request.md`. Posting it is the user's decision.
+- Next step: answer on upstream issue https://github.com/lemonadesaltbagel/sill/issues/3 (draft kept in `docs/integrations/sill/upstream-license-request.md`).
 - Fallback unchanged: rebuild from brush (MIT) without Sill's adapter code.

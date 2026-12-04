@@ -16,7 +16,7 @@ url = "https://github.com/mariaxmxavier/sill"
 remote = "origin"
 upstream_remote = "upstream"
 branch = "oxide/main"
-commit = "d356768574763a674067c625648c43926344c187"
+commit = "3083f31296b76c380db89fc0e116b1a0a26eaa81"
 
 [release]
 asset = "sill-windows-x64.zip"

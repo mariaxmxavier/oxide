@@ -15,10 +15,10 @@ commit = "fcff6f6317b59220fa4a928b10c8f75cc706960d"
 url = "https://github.com/mariaxmxavier/codex"
 remote = "origin"
 upstream_remote = "upstream"
-branch = "oxide/sill-shell"
+branch = "oxide/sill-shell-0.174.0"
 # The patch branch is local only (ADR 0002): it is not pushed to the fork.
 publish = "local-only"
-commit = "ce03607a0e59761eedcdeeaea8a2967cdc423d39"
+commit = "149d74062913fc57268114ced8043ae6a43f5549"
 
 [license]
 status = "Apache-2.0"
@@ -29,4 +29,4 @@ decision = "docs/decisions/0002-codex-windows-shell-path.md"
 # between the installed version and patch_base only warns ("review needed"); it never
 # blocks. The patch is rebased per release tag.
 policy = "latest"
-patch_base = "rust-v0.173.0"
+patch_base = "rust-v0.174.0"
