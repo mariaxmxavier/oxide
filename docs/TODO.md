@@ -1,3 +1,12 @@
+---
+type: Backlog
+title: Oxide TODO
+description: Open work after Phase 01 - patched Codex build, live checks, installer gaps, fork upkeep and open risks.
+resource: /docs/TODO.md
+tags: [todo, phase-01]
+timestamp: 2026-12-04T00:00:00Z
+---
+
 # Oxide TODO
 
 Open work after Phase 01 (state on 2026-12-04: `oxide install --verbose --force` ran on the
