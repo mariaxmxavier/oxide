@@ -16,3 +16,11 @@ Without a grant, modifying and redistributing Sill is not licensed; a private fo
 
 ## Consequences
 Installer must verify the sha256 and fail closed. GPL tools stay in the upstream zip and are never repackaged. `dependencies/sill/dependency.toml` records `license.status = "absent-upstream"`.
+
+## Update 2026-12-04: separate fork, MIT goal
+
+- The Sill fork is a public, separate repository (`mariaxmxavier/sill`), kept in sync with upstream (`lemonadesaltbagel/sill`). Nothing is pushed or PR'd to upstream; upstream remotes have push disabled.
+- Oxide's own changes are MIT, granted by `LICENSE-OXIDE-CHANGES` in the fork. That file covers only the changes on `oxide/main`.
+- Upstream Sill code stays unlicensed until its author grants a license. Oxide cannot relicense it.
+- Next step: the upstream issue in `docs/integrations/sill/upstream-license-request.md`. Posting it is the user's decision.
+- Fallback unchanged: rebuild from brush (MIT) without Sill's adapter code.

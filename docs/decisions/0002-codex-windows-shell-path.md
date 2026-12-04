@@ -19,3 +19,7 @@ Oxide owns rebasing the series on new tags (674 commits drift at time of writing
 - Oxide always uses the latest Codex release. `dependencies/codex/dependency.toml` records `policy = "latest"`.
 - `patch_base` names the release tag the patch series is built on (`rust-v0.173.0`). An installed Codex version that differs from `patch_base` makes `Set-OxideAgentConfiguration.ps1` print a warning ("review needed"). It never blocks the run.
 - The patch series is rebased per release tag. A rebased candidate becomes the new `patch_base` only after its checks pass.
+
+## Update 2026-12-04: fork location
+
+The Codex fork `github.com/mariaxmxavier/codex` is a separate repository, synced with `openai/codex`. The patch branches `oxide/sill-shell` (base `rust-v0.173.0`) and `oxide/sill-shell-0.174.0` live there. Nothing is pushed or PR'd to `openai/codex`.

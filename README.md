@@ -119,6 +119,12 @@ Oxide always tracks the latest Codex release. The Codex `[windows] shell_path` p
 
 Oxide does not log in to Git, Claude Code or Codex, does not read or store tokens, and does not write credentials to any file, log or environment variable. Sign in beforehand in your own shell. Oxide's only network access is the pinned Sill download and the Git clone of the Sill fork, both with TLS 1.2 or later.
 
+## Forks
+
+- The Sill and Codex forks are separate repositories, synced with their upstreams (`gh repo sync <fork> --branch main`).
+- Oxide patches live on `oxide/*` branches in the forks. They are never pushed or PR'd upstream.
+- Sill license status: Oxide's changes are MIT (`LICENSE-OXIDE-CHANGES` in the Sill fork). Upstream Sill is unlicensed until its author grants a license. A license request is drafted in `docs/integrations/sill/upstream-license-request.md` and not yet posted.
+
 ## Repository layout
 
 - `cli/`: the `oxide` installer crate (domain, application, infrastructure and entrypoints layers).
