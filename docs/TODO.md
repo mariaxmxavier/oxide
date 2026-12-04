@@ -57,9 +57,9 @@ development machine with 12 ok, 1 warning, 0 failed).
       is refused: fallback from ADR 0001 (rebuild from brush, MIT, without Sill's adapter code).
 - [x] Verify that the local Codex and Sill `upstream` remotes disable pushes. Never push or open
       PRs to `openai/codex` or `lemonadesaltbagel/sill`.
-- [ ] Repair the non-pinned history of the local Codex clone. `git fsck --full --no-reflogs`
-      reported broken links, and an all-ref scan reported 89,330 missing objects. A separate scan
-      found zero missing objects reachable from the pinned patch commit.
+- [x] Restore the local Codex clone's `blob:none` partial-clone settings for the fetch-only
+      upstream remote. Git fetched sample historical blobs on demand, and the connectivity check
+      passed. The pinned patch commit has zero missing objects.
 
 ## Risks still open
 
@@ -68,9 +68,9 @@ development machine with 12 ok, 1 warning, 0 failed).
       selection remains part of the Codex live check above.
 - [x] Rotate Oxide-owned JSONL logs. [ADR 0003](decisions/0003-oxide-logging.md) records
       the retention policy and the limits for concurrent writers.
-- [ ] Adopt the Sill trace-rotation candidate. The isolated `oxide/log-rotation-candidate`
-      branch worktree passes the 12 trace integration tests. The installed Sill pin still needs
-      a reviewed revision and release validation.
+- [ ] Adopt Sill trace rotation. Candidate commit `221c403` passes all 12 trace integration
+      tests and the locked release build. Updating the Sill pin and validating installation
+      remain open.
 - [ ] Codex patch: the shell detection test runs on Windows only, and rejecting `sh.exe` or zsh as
       `shell_path` has no test (new tests are optional by user decision).
 
