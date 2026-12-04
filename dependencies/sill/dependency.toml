@@ -15,8 +15,8 @@ commit = "1a55a15d83027b9bd5dd9aafacf22f9c07696f0e"
 url = "https://github.com/mariaxmxavier/sill"
 remote = "origin"
 upstream_remote = "upstream"
-branch = "oxide/log-rotation-candidate"
-commit = "221c4039c7874982bd87281a733a38c0e1c2b7fd"
+branch = "oxide/session-logs"
+commit = "51a62f777a67c840577ce8ce891007046e648fbd"
 
 [release]
 asset = "sill-windows-x64.zip"

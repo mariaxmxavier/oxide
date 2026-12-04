@@ -13,9 +13,9 @@ Status: draft for parallel implementation. Crate `cli/` (package and binary `oxi
 
 | command | behavior |
 |---|---|
-| `oxide install [--verbose] [--force] [--dry-run] [--home <dir>] [--local-app-data <dir>] [--source <dir>]` | install steps 1-13 in order |
+| `oxide install [--verbose] [--force] [--dry-run] [--home <dir>] [--local-app-data <dir>] [--source <dir>]` | install steps 1-14 in order |
 | `oxide uninstall [--dry-run] [--home <dir>] [--local-app-data <dir>]` | uninstall steps U1-U3 (overrides: decision D1) |
-| `oxide status [--home <dir>] [--local-app-data <dir>]` | `check()` for steps 1-13, prints each; changes nothing |
+| `oxide status [--home <dir>] [--local-app-data <dir>]` | `check()` for steps 1-14, prints each; changes nothing |
 
 - `--verbose`: stream child stdout and stderr lines indented under the step. Color: ANSI only when stdout is a terminal and `NO_COLOR` is unset.
 - `--force`: ignore `check()`, run `apply()` for every step.
@@ -61,7 +61,8 @@ Each step: `check() -> Satisfied | Missing(reason)` (read-only), then `apply() -
 | 10 | `configure-claude` | never cached: `Missing` | `oxide-shell configure claude --shell <bash> --dry-run`; exit 1 is `FAILED` with first stderr line. Runs before any env change |
 | 11 | `user-env` | `SILL_TRACE` and `CLAUDE_CODE_GIT_BASH_PATH` equal desired values; user PATH has `~/.oxide/bin` | skipped `(overrides given: user environment not changed)` when `--home` or `--local-app-data` is set. Else, if a value changes: write backup, then set. Prepend `~/.oxide/bin` to user PATH only if absent (case-insensitive, trailing `\` ignored). Never adds the Sill dir to PATH |
 | 12 | `configure-codex` | never cached: `Missing` | `oxide-shell configure codex --shell <bash> --codex-home <home>/.codex --log-dir <logs>`; stderr lines starting `warning:` become `warn`; exit 1 is `FAILED` |
-| 13 | `verify` | never cached: `Missing` | `oxide-shell verify --shell <bash> --log-dir <logs>`; exit 1 is `FAILED` |
+| 13 | `claude-hook` | `oxide-shell configure claude --shell <bash> --dry-run --no-log` reports `"changed": false` (hook already present) | `oxide-shell configure claude --shell <bash> --log-dir <logs>`; merges the `PreToolUse` hook into `~/.claude/settings.json` with a backup; `warning:` lines become `warn`; exit 1 is `FAILED` |
+| 14 | `verify` | never cached: `Missing` | `oxide-shell verify --shell <bash> --log-dir <logs>`; exit 1 is `FAILED` |
 
 Desired values: `SILL_TRACE` = absolute `<logs>/shell/sill/invocations.jsonl`; `CLAUDE_CODE_GIT_BASH_PATH` = absolute `<ver>/sill/bash.exe`.
 

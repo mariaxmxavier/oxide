@@ -23,6 +23,7 @@ use infrastructure::platform::windows::filesystem::{JsonlLogSink, StdFileStore};
 use infrastructure::shell::sill::compatibility::{SillContract, WORKDIR_PREFIX};
 use infrastructure::shell::sill::discovery::SillInstall;
 use infrastructure::shell::sill::execution::SillRunner;
+use infrastructure::terminal::{Style, Terminal};
 
 /// Sill release that this build of `oxide-shell` accepts (pinned in `dependencies/sill`).
 const PINNED_SILL_VERSION: &str = "0.6.4";
@@ -44,12 +45,18 @@ fn main() {
     );
     let codex_cli = CodexCli;
     let codex = CodexConfigurator::new(&files, &clock);
-    let claude = ClaudeConfigurator::new(&sill);
+    let claude = ClaudeConfigurator::new(&sill, &files, &clock);
     let workdir = std::env::temp_dir().join(format!("{WORKDIR_PREFIX}{}", std::process::id()));
     if let Err(error) = std::fs::create_dir_all(&workdir) {
         eprintln!(
-            "oxide-shell: cannot create verify workdir {}: {error}",
-            workdir.display()
+            "{}",
+            Terminal::stderr().paint(
+                Style::Warn,
+                &format!(
+                    "oxide-shell: cannot create verify workdir {}: {error}",
+                    workdir.display()
+                )
+            )
         );
     }
     let verification = VerificationService::new(

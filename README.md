@@ -38,7 +38,7 @@ Paths are relative to `%USERPROFILE%` (`~`) and `%LOCALAPPDATA%`. Nothing is wri
 | Overwritten upstream files (kept as `*.orig`) | `%LOCALAPPDATA%\Oxide\sill\<version>\sill\` |
 | Environment backups, taken only when a value changes | `%LOCALAPPDATA%\Oxide\backups\<timestamp>\env.json` |
 | Installed dependency pins for status and uninstall | `%LOCALAPPDATA%\Oxide\pins.json` |
-| Runtime and install logs | `~/.oxide/logs` |
+| Runtime and install logs | `~/.oxide/logs` (per-session shell traces under `sessions/`) |
 | Claude Code shell and Codex `shell_path` | user environment and agent configuration (see below) |
 
 Steps, in order (`oxide install` prints each one):
@@ -55,7 +55,8 @@ Steps, in order (`oxide install` prints each one):
 10. Validate the shell for Claude Code (`oxide-shell configure claude --dry-run`). This runs before any environment change.
 11. Set the user environment: `SILL_TRACE` and `CLAUDE_CODE_GIT_BASH_PATH`, and prepend `~/.oxide/bin` to the user PATH if it is absent. The Sill directory is never added to PATH.
 12. Write the Codex `[windows] shell_path` with `oxide-shell configure codex`.
-13. Verify the shell with `oxide-shell verify`.
+13. Register the subagent `PreToolUse` hook in `~/.claude/settings.json` with `oxide-shell configure claude` (see below).
+14. Verify the shell with `oxide-shell verify`.
 
 Each step first runs a read-only check. A satisfied step prints `skipped (already done)` and is not applied again, unless you pass `--force`.
 
@@ -93,7 +94,7 @@ oxide uninstall
 
 Uninstall works from any directory once an install has saved its dependency pins. For an older installation without saved pins, run uninstall from the Oxide repository checkout.
 
-Restores `SILL_TRACE` and `CLAUDE_CODE_GIT_BASH_PATH` from the newest backup (or removes them when they were not set before), removes the `~/.oxide/bin` PATH entry, removes `sill-bash.exe` and `oxide-shell.exe`, and removes the installed Sill version folder. It keeps `%LOCALAPPDATA%\Oxide\src`, the other backups and the logs. The Codex `[windows] shell_path` is left in place; the summary says so. `oxide.exe` is still running during uninstall, so `~/.oxide/bin` may need to be removed by hand after the process exits.
+Restores `SILL_TRACE` and `CLAUDE_CODE_GIT_BASH_PATH` from the newest backup (or removes them when they were not set before), removes the `~/.oxide/bin` PATH entry, removes `sill-bash.exe` and `oxide-shell.exe`, and removes the installed Sill version folder. The Claude `PreToolUse` hook in `~/.claude/settings.json` is not removed: `oxide-shell` has no removal command yet, so delete the `hooks.PreToolUse` entry whose command is `~/.oxide/bin/oxide-shell.exe hook claude-pre-tool-use` by hand (the file is backed up as `settings.json.oxide-bak-<timestamp>` before each change). It keeps `%LOCALAPPDATA%\Oxide\src`, the other backups and the logs. The Codex `[windows] shell_path` is left in place; the summary says so. `oxide.exe` is still running during uninstall, so `~/.oxide/bin` may need to be removed by hand after the process exits.
 
 ### Status
 
@@ -107,10 +108,13 @@ Runs the read-only check for every install step and prints each result. It chang
 
 After installing, use Claude Code and Codex as usual. Claude Code reads `CLAUDE_CODE_GIT_BASH_PATH` from the terminal environment. Codex uses Sill when the selected Codex binary supports `[windows] shell_path`.
 
+Subagent traces: `oxide-shell hook claude-pre-tool-use` is a Claude Code `PreToolUse` hook for the `Bash` tool. When a Bash call comes from a subagent (the hook input has a non-empty `agent_id`), it prefixes the command with `export SILL_AGENT_PATH='<chain>'`, where `<chain>` is any inherited `SILL_AGENT_PATH` followed by the `agent_id`. Sill then writes the call under that agent chain. The hook never blocks a tool call: unusable input produces no output and exit code 0. Environment variables used by the shell layer: `SILL_TRACE` (flat trace file), `SILL_PARENT_SESSION_ID` (one-level parent, kept as an alias), `SILL_AGENT_PATH` (agent chain below the session, `/`-separated, segments limited to `[A-Za-z0-9._-]`), and `CODEX_SESSION_ID` / `CODEX_THREAD_ID` (Codex session and thread; the thread is appended to the chain when it differs from the session). `~/.oxide/bin/oxide-shell.exe` must exist for the hook to run.
+
 | When | What to run |
 |---|---|
 | Check that everything is still wired up | `oxide status` |
 | See which shell commands the agents ran | read `~/.oxide/logs/shell/sill/invocations.jsonl` (one `start` and one `exit` line per command) |
+| See the commands of one agent session | read `~/.oxide/logs/sessions/<agent>/<session-id>/shell/sill/invocations.jsonl`. A subagent's commands are under `agents/<seg1>/agents/<seg2>/...` below its session (one `agents/` segment per level of nesting). Used when the session id is set, otherwise the flat file is written. |
 | After a Codex update | `oxide install` checks whether the Codex executable supports `shell_path` |
 | After pulling a new Oxide or Sill version | `oxide install` (steps already done are skipped) |
 | Something broke, or a new machine | `oxide install --force` |

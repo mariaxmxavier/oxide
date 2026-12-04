@@ -154,6 +154,7 @@ pub fn shims(cx: &Context<'_>) -> Result<StepOutcome, String> {
 pub fn logs_check(cx: &Context<'_>) -> StepCheck {
     let fs = cx.ports.fs;
     let complete = fs.is_dir(&cx.layout.logs_dir())
+        && fs.is_dir(&cx.layout.sessions_dir())
         && cx.layout.log_files().iter().all(|file| fs.exists(file));
     satisfied_if(complete, "log layout is incomplete")
 }
@@ -162,6 +163,7 @@ pub fn logs_check(cx: &Context<'_>) -> StepCheck {
 pub fn logs(cx: &Context<'_>) -> Result<StepOutcome, String> {
     let fs = cx.ports.fs;
     fs.create_dir_all(&cx.layout.logs_dir()).map_err(text)?;
+    fs.create_dir_all(&cx.layout.sessions_dir()).map_err(text)?;
     let files = cx.layout.log_files();
     for file in &files {
         if let Some(parent) = file.parent() {

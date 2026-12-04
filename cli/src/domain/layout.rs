@@ -69,6 +69,12 @@ impl Layout {
             .join("invocations.jsonl")
     }
 
+    /// `<logs>/sessions`, the per-agent-session trace root (ADR 0003 extension).
+    #[must_use]
+    pub fn sessions_dir(&self) -> PathBuf {
+        self.logs_dir().join("sessions")
+    }
+
     /// Every log file of the ADR 0003 tree, created by the log-layout step.
     #[must_use]
     pub fn log_files(&self) -> Vec<PathBuf> {

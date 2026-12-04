@@ -1,5 +1,6 @@
-//! Steps 10, 12 and 13: `oxide-shell` validates the shell for Claude, configures Codex and
-//! verifies the installation. Each runs on every install, so their checks are never cached.
+//! Steps 10, 12, 13 and 14: `oxide-shell` validates the shell for Claude, configures Codex,
+//! registers the Claude `PreToolUse` hook and verifies the installation. Each runs on every
+//! install, so their checks are never cached.
 
 use crate::application::steps::context::{Context, command};
 use crate::domain::outcome::StepOutcome;
@@ -86,19 +87,52 @@ pub fn configure_codex(
     if code != 0 {
         return Err(exit_message(code, &lines));
     }
+    Ok(outcome_from_warnings(
+        &lines,
+        "set Codex [windows] shell_path",
+    ))
+}
+
+/// Step 13: `oxide-shell configure claude --shell <bash> --log-dir <logs>`. Registers the
+/// subagent `PreToolUse` hook in `~/.claude/settings.json`; the command backs up the file first
+/// and is idempotent. Lines starting with `warning:` become a warning.
+pub fn configure_claude_hook(
+    cx: &Context<'_>,
+    on_line: &mut dyn FnMut(&str),
+) -> Result<StepOutcome, String> {
+    let args = vec![
+        "configure".to_owned(),
+        "claude".to_owned(),
+        "--shell".to_owned(),
+        bash_arg(cx)?,
+        "--log-dir".to_owned(),
+        logs_arg(cx),
+    ];
+    let (code, lines) = run_oxide_shell(cx, args, on_line)?;
+    if code != 0 {
+        return Err(exit_message(code, &lines));
+    }
+    Ok(outcome_from_warnings(
+        &lines,
+        "registered the Claude PreToolUse hook",
+    ))
+}
+
+/// `Warn` with the joined `warning:` lines when there are any, otherwise `Ok(ok_text)`.
+fn outcome_from_warnings(lines: &[String], ok_text: &str) -> StepOutcome {
     let warnings: Vec<String> = lines
         .iter()
         .filter_map(|line| line.strip_prefix("warning:"))
         .map(|warning| warning.trim().to_owned())
         .collect();
     if warnings.is_empty() {
-        Ok(StepOutcome::Ok("set Codex [windows] shell_path".to_owned()))
+        StepOutcome::Ok(ok_text.to_owned())
     } else {
-        Ok(StepOutcome::Warn(warnings.join("; ")))
+        StepOutcome::Warn(warnings.join("; "))
     }
 }
 
-/// Step 13: `oxide-shell verify --shell <bash> --log-dir <logs>`.
+/// Step 14: `oxide-shell verify --shell <bash> --log-dir <logs>`.
 pub fn verify(cx: &Context<'_>, on_line: &mut dyn FnMut(&str)) -> Result<StepOutcome, String> {
     let args = vec![
         "verify".to_owned(),
@@ -161,7 +195,13 @@ fn check_outcome(code: i32, lines: &[String]) -> crate::domain::plan::StepCheck 
     }
 }
 
-fn codex_check_outcome(code: i32, lines: &[String]) -> crate::domain::plan::StepCheck {
+/// Reads the `changed` flag of a dry-run `configure` report: satisfied when it is `false`.
+fn changed_check_outcome(
+    code: i32,
+    lines: &[String],
+    stale: &str,
+    invalid: &str,
+) -> crate::domain::plan::StepCheck {
     use crate::domain::plan::StepCheck;
     if code != 0 {
         return check_outcome(code, lines);
@@ -173,11 +213,27 @@ fn codex_check_outcome(code: i32, lines: &[String]) -> crate::domain::plan::Step
     });
     match changed {
         Some(false) => StepCheck::Satisfied,
-        Some(true) => {
-            StepCheck::Missing("Codex shell configuration is missing or stale".to_owned())
-        }
-        None => StepCheck::Missing("oxide-shell returned invalid Codex status".to_owned()),
+        Some(true) => StepCheck::Missing(stale.to_owned()),
+        None => StepCheck::Missing(invalid.to_owned()),
     }
+}
+
+fn codex_check_outcome(code: i32, lines: &[String]) -> crate::domain::plan::StepCheck {
+    changed_check_outcome(
+        code,
+        lines,
+        "Codex shell configuration is missing or stale",
+        "oxide-shell returned invalid Codex status",
+    )
+}
+
+fn claude_hook_check_outcome(code: i32, lines: &[String]) -> crate::domain::plan::StepCheck {
+    changed_check_outcome(
+        code,
+        lines,
+        "Claude PreToolUse hook is missing or stale",
+        "oxide-shell returned invalid Claude hook status",
+    )
 }
 
 /// Read-only status probe for Claude shell configuration.
@@ -203,6 +259,18 @@ pub fn check_codex(cx: &Context<'_>) -> crate::domain::plan::StepCheck {
         &mut |_| {},
     ) {
         Ok((code, lines)) => codex_check_outcome(code, &lines),
+        Err(error) => crate::domain::plan::StepCheck::Missing(error),
+    }
+}
+
+/// Read-only status probe for the Claude `PreToolUse` hook (dry-run `changed` flag).
+pub fn check_claude_hook(cx: &Context<'_>) -> crate::domain::plan::StepCheck {
+    let shell = match bash_arg(cx) {
+        Ok(shell) => shell,
+        Err(error) => return crate::domain::plan::StepCheck::Missing(error),
+    };
+    match run_oxide_shell(cx, claude_check_args(&shell), &mut |_| {}) {
+        Ok((code, lines)) => claude_hook_check_outcome(code, &lines),
         Err(error) => crate::domain::plan::StepCheck::Missing(error),
     }
 }

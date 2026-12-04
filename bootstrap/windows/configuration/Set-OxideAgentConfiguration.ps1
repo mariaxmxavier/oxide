@@ -8,8 +8,9 @@ This script only calls the oxide-shell binary and never edits agent files itself
 - Codex: `oxide-shell configure codex --shell <bash.exe> --codex-home <dir>` merges
   `[windows] shell_path` into config.toml. oxide-shell takes a timestamped backup first.
 - Claude Code: `oxide-shell configure claude --shell <bash.exe>` validates the path for
-  CLAUDE_CODE_GIT_BASH_PATH and prints the env value. The environment variable itself is
-  set by Install-Oxide.ps1, which records prior values for -Uninstall.
+  CLAUDE_CODE_GIT_BASH_PATH and prints the env value, then merges the subagent PreToolUse
+  hook into ~/.claude/settings.json (backed up first, idempotent). The environment variable
+  itself is set by Install-Oxide.ps1, which records prior values for -Uninstall.
 
 Then `oxide-shell verify --shell <bash.exe>` runs the Sill compatibility contract.
 
@@ -369,7 +370,7 @@ if (-not $WhatIfPreference -and -not (Test-Path -LiteralPath $ShellPath)) {
 }
 
 if ($Agent -in @('claude', 'both')) {
-    $claude = Invoke-OxideShell -Arguments @('configure', 'claude', '--shell', $ShellPath) -Description 'Claude Code' -AlwaysDryRun
+    $claude = Invoke-OxideShell -Arguments @('configure', 'claude', '--shell', $ShellPath) -Description 'Claude Code'
     Write-OxideShellWarnings -Label 'configure claude' -Result $claude
     if ($claude) {
         $results.Add([pscustomobject]@{ Agent = 'claude'; Result = $claude })

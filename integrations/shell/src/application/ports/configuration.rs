@@ -43,6 +43,9 @@ pub enum ConfigurationError {
         /// Underlying I/O message.
         reason: String,
     },
+    /// The existing JSON settings file is not valid JSON of the expected shape.
+    #[error("{0}")]
+    Json(String),
     /// The existing configuration file is not valid TOML of the expected shape.
     #[error("{0}")]
     Toml(String),

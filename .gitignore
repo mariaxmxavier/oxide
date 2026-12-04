@@ -222,9 +222,9 @@ __marimo__/
 # Streamlit
 .streamlit/secrets.toml
 
-# Folders 
-ai/*
-/ai/*
 
 # Local Claude Code workflow scripts (contain machine paths)
 .claude/workflows/
+
+# AI harness sources (statusline code lives in a lib/ folder)
+!/ai/harnesses/claude/statusline/lib/

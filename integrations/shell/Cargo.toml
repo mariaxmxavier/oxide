@@ -24,7 +24,7 @@ name = "sill"
 path = "tests/infrastructure/shell/sill/sill_backed.rs"
 
 [dependencies]
-serde_json.workspace = true
+serde_json = { workspace = true, features = ["preserve_order"] }
 thiserror.workspace = true
 toml_edit.workspace = true
 

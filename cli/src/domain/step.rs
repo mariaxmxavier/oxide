@@ -30,6 +30,8 @@ pub enum StepId {
     UserEnv,
     /// Writes the Codex `[windows] shell_path` with `oxide-shell configure codex`.
     ConfigureCodex,
+    /// Registers the Claude `PreToolUse` hook with `oxide-shell configure claude`.
+    ClaudeHook,
     /// Runs `oxide-shell verify`.
     Verify,
     /// Restores user environment variables and removes the `~/.oxide/bin` PATH entry.
@@ -42,7 +44,7 @@ pub enum StepId {
 
 impl StepId {
     /// Install steps in execution order.
-    pub const INSTALL_ORDER: [StepId; 13] = [
+    pub const INSTALL_ORDER: [StepId; 14] = [
         StepId::Manifests,
         StepId::SillDownload,
         StepId::SillExtract,
@@ -55,6 +57,7 @@ impl StepId {
         StepId::ConfigureClaude,
         StepId::UserEnv,
         StepId::ConfigureCodex,
+        StepId::ClaudeHook,
         StepId::Verify,
     ];
 
@@ -81,6 +84,7 @@ impl StepId {
             StepId::ConfigureClaude => "configure-claude",
             StepId::UserEnv => "user-env",
             StepId::ConfigureCodex => "configure-codex",
+            StepId::ClaudeHook => "claude-hook",
             StepId::Verify => "verify",
             StepId::UninstallEnv => "uninstall-env",
             StepId::UninstallShims => "uninstall-shims",
@@ -104,6 +108,7 @@ impl StepId {
             StepId::ConfigureClaude => "validate Claude shell",
             StepId::UserEnv => "set user environment",
             StepId::ConfigureCodex => "configure Codex",
+            StepId::ClaudeHook => "register Claude hook",
             StepId::Verify => "verify shell",
             StepId::UninstallEnv => "restore user environment",
             StepId::UninstallShims => "remove shims",

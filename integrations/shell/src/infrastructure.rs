@@ -5,3 +5,4 @@
 pub mod agents;
 pub mod platform;
 pub mod shell;
+pub mod terminal;

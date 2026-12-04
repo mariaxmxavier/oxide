@@ -6,7 +6,8 @@
 //! The argument parser is hand-written; it accepts `--flag value` and
 //! `--flag=value` and rejects unknown, duplicate, or misplaced flags.
 
-use std::path::{Path, PathBuf};
+use std::io::Write;
+use std::path::PathBuf;
 
 use serde_json::{Map, Value, json};
 
@@ -18,10 +19,13 @@ use crate::application::ports::discovery::{AgentLocator, DiscoveryError, ShellLo
 use crate::application::services::configuration::ConfigurationService;
 use crate::application::services::installation::InstallationService;
 use crate::application::services::verification::{CheckStatus, VerificationService};
+use crate::domain::agent_path::AGENT_PATH_VARIABLE;
 use crate::domain::agents::codex_review_warnings;
 use crate::domain::commands::{CommandKind, DryRun};
-use crate::domain::environment::{EnvironmentVariable, ShellPath};
+use crate::domain::environment::ShellPath;
+use crate::infrastructure::agents::claude::hook as claude_hook;
 use crate::infrastructure::agents::codex::configuration::CONFIG_FILE;
+use crate::infrastructure::terminal::{Style, Terminal};
 
 /// Exit code for success.
 pub const EXIT_OK: i32 = 0;
@@ -36,6 +40,7 @@ pub const USAGE: &str = "usage:
   oxide-shell configure codex --shell <bash.exe> [--codex-home <dir>] [--dry-run] [--log-dir <dir>] [--no-log]
   oxide-shell configure claude --shell <bash.exe> [--dry-run] [--log-dir <dir>] [--no-log]
   oxide-shell verify --shell <bash.exe> [--log-dir <dir>] [--no-log]
+  oxide-shell hook claude-pre-tool-use              (Claude Code PreToolUse hook; stdin JSON)
   oxide-shell --help
 
 Each command prints one JSON object on stdout. Exit codes: 0 ok, 1 failure, 2 usage.
@@ -84,6 +89,9 @@ pub struct Options {
 pub enum Invocation {
     /// `--help` anywhere on the command line.
     Help,
+    /// `hook <name>`: a Claude Code hook. Reads its payload from stdin, always exits 0,
+    /// and prints only a hook response or nothing.
+    Hook(String),
     /// A command with its options.
     Command(CommandKind, Options),
 }
@@ -98,6 +106,13 @@ pub struct UsageError(pub String);
 /// Returns [`UsageError`] for a missing or unknown command or agent, an
 /// unknown or duplicate flag, a flag without its value, or a missing `--shell`.
 pub fn parse(args: &[String]) -> Result<Invocation, UsageError> {
+    // Hooks run inside the agent's tool loop: a usage error (exit 2) would block the tool call.
+    // A bare `hook` with no name is routed here too, so it exits 0 instead of a usage error.
+    if let [command, rest @ ..] = args
+        && command == "hook"
+    {
+        return Ok(Invocation::Hook(rest.first().cloned().unwrap_or_default()));
+    }
     if args
         .iter()
         .any(|argument| argument == "--help" || argument == "-h")
@@ -215,18 +230,49 @@ fn parse_options(kind: CommandKind, rest: &[String]) -> Result<Options, UsageErr
 /// Runs the command line and returns the process exit code.
 #[must_use]
 pub fn run(args: &[String], context: &Context<'_>) -> i32 {
+    let out = Terminal::stdout();
+    let err = Terminal::stderr();
     match parse(args) {
         Ok(Invocation::Help) => {
-            println!("{USAGE}");
+            println!("{}", styled_usage(out));
             EXIT_OK
         }
+        Ok(Invocation::Hook(name)) => run_hook(&name, context),
         Err(UsageError(message)) => {
-            eprintln!("oxide-shell: {message}\n\n{USAGE}");
-            print_json(&json!({ "ok": false, "error": "usage", "detail": message }));
+            eprintln!(
+                "{} {message}\n\n{}",
+                err.paint(Style::Failure, "oxide-shell:"),
+                styled_usage(err)
+            );
+            print_json(
+                out,
+                Style::Failure,
+                &json!({ "ok": false, "error": "usage", "detail": message }),
+            );
             EXIT_USAGE
         }
-        Ok(Invocation::Command(kind, options)) => execute(kind, &options, context),
+        Ok(Invocation::Command(kind, options)) => execute(kind, &options, context, out, err),
     }
+}
+
+/// Runs a Claude Code hook. Never fails the tool call: unknown names and
+/// unusable input print nothing and return [`EXIT_OK`].
+fn run_hook(name: &str, context: &Context<'_>) -> i32 {
+    if name != "claude-pre-tool-use" {
+        eprintln!("oxide-shell: unknown hook '{name}'");
+        return EXIT_OK;
+    }
+    let inherited = context.env.get(AGENT_PATH_VARIABLE);
+    if let Some(response) = claude_hook::respond(std::io::stdin().lock(), inherited.as_deref()) {
+        let _ = writeln!(std::io::stdout(), "{response}");
+    }
+    EXIT_OK
+}
+
+/// Usage text with the `usage:` heading in bold when `terminal` uses color.
+fn styled_usage(terminal: Terminal) -> String {
+    let (heading, rest) = USAGE.split_once('\n').unwrap_or((USAGE, ""));
+    format!("{}\n{rest}", terminal.paint(Style::Header, heading))
 }
 
 /// Log outcome of a command (ADR 0003): `ok`, `failed` (a check or validation
@@ -283,7 +329,13 @@ impl Report {
     }
 }
 
-fn execute(kind: CommandKind, options: &Options, context: &Context<'_>) -> i32 {
+fn execute(
+    kind: CommandKind,
+    options: &Options,
+    context: &Context<'_>,
+    out: Terminal,
+    err: Terminal,
+) -> i32 {
     let report = match kind {
         CommandKind::Discover => discover(context),
         CommandKind::ConfigureCodex | CommandKind::ConfigureClaude => {
@@ -304,15 +356,22 @@ fn execute(kind: CommandKind, options: &Options, context: &Context<'_>) -> i32 {
         "warnings".to_owned(),
         Value::Array(warnings.iter().cloned().map(Value::String).collect()),
     );
-    print_json(&Value::Object(output));
+    let style = if ok { Style::Ok } else { Style::Failure };
+    print_json(out, style, &Value::Object(output));
     for warning in &warnings {
-        eprintln!("{warning}");
+        eprintln!("{}", err.paint(Style::Warn, warning));
     }
     if !ok {
-        eprintln!("oxide-shell: {}: {}", kind.name(), report.detail);
+        eprintln!(
+            "{}",
+            err.paint(
+                Style::Failure,
+                &format!("oxide-shell: {}: {}", kind.name(), report.detail)
+            )
+        );
     }
     if !options.no_log {
-        write_log(kind, options, context, report.outcome, &report.detail);
+        write_log(kind, options, context, report.outcome, &report.detail, err);
     }
     if ok { EXIT_OK } else { EXIT_FAILURE }
 }
@@ -352,7 +411,7 @@ const fn discovery_outcome(error: &DiscoveryError) -> Outcome {
 fn configure(kind: CommandKind, options: &Options, context: &Context<'_>) -> Report {
     let shell = match shell_path(options) {
         Ok(shell) => shell,
-        Err(report) => return report,
+        Err(report) => return *report,
     };
     let dry_run = DryRun::new(options.dry_run);
     if !kind.writes_configuration() {
@@ -419,14 +478,36 @@ fn configure(kind: CommandKind, options: &Options, context: &Context<'_>) -> Rep
 }
 
 fn configure_claude(shell: &ShellPath, dry_run: DryRun, context: &Context<'_>) -> Report {
-    // Claude Code reads its shell from the environment, which only the
-    // PowerShell installer sets; this command validates and reports the value.
-    let outcome = match ConfigurationService::new(context.claude).run(shell, Path::new(""), dry_run)
-    {
+    // The environment value is set by the PowerShell installer; this command
+    // validates it and merges the subagent hook into ~/.claude/settings.json.
+    let Some(home) = home_directory(context.env) else {
+        return Report::problem(
+            Outcome::Failed,
+            "cannot resolve the home directory: set USERPROFILE".to_owned(),
+        );
+    };
+    let outcome = match ConfigurationService::new(context.claude).run(shell, &home, dry_run) {
         Ok(outcome) => outcome,
         Err(error) => {
             return Report::problem(configuration_outcome(&error), error.to_string());
         }
+    };
+    let target = outcome
+        .plan
+        .target
+        .as_ref()
+        .map(|target| target.display().to_string())
+        .unwrap_or_default();
+    let applied = outcome.plan.changed && !dry_run.is_enabled();
+    let backup = outcome
+        .backup
+        .as_ref()
+        .map(|backup| backup.display().to_string());
+    let detail = match (&backup, applied, outcome.plan.changed) {
+        (Some(backup), true, _) => format!("validated shell; wrote {target}; backup {backup}"),
+        (None, true, _) => format!("validated shell; wrote {target}"),
+        (_, false, true) => format!("validated shell; dry run: would change {target}"),
+        (_, false, false) => format!("validated shell; unchanged {target}"),
     };
     let env: Map<String, Value> = outcome
         .plan
@@ -439,17 +520,16 @@ fn configure_claude(shell: &ShellPath, dry_run: DryRun, context: &Context<'_>) -
             )
         })
         .collect();
-    let names: Vec<&str> = outcome
-        .plan
-        .env
-        .iter()
-        .map(EnvironmentVariable::name)
-        .collect();
-    let detail = format!("validated {} for {}", shell.display(), names.join(", "));
     let mut output = Map::new();
     output.insert("dry_run".to_owned(), Value::Bool(dry_run.is_enabled()));
     output.insert("env".to_owned(), Value::Object(env));
-    output.insert("applied".to_owned(), Value::Bool(false));
+    output.insert("target".to_owned(), Value::String(target));
+    output.insert("changed".to_owned(), Value::Bool(outcome.plan.changed));
+    output.insert("applied".to_owned(), Value::Bool(applied));
+    output.insert(
+        "backup".to_owned(),
+        backup.map_or(Value::Null, Value::String),
+    );
     output.insert(
         "summary".to_owned(),
         Value::String(outcome.plan.summary.clone()),
@@ -459,7 +539,9 @@ fn configure_claude(shell: &ShellPath, dry_run: DryRun, context: &Context<'_>) -
 
 const fn configuration_outcome(error: &ConfigurationError) -> Outcome {
     match error {
-        ConfigurationError::InvalidShell(_) | ConfigurationError::Toml(_) => Outcome::Failed,
+        ConfigurationError::InvalidShell(_)
+        | ConfigurationError::Toml(_)
+        | ConfigurationError::Json(_) => Outcome::Failed,
         ConfigurationError::Discovery(error) => discovery_outcome(error),
         ConfigurationError::Io { .. } => Outcome::Error,
     }
@@ -468,7 +550,7 @@ const fn configuration_outcome(error: &ConfigurationError) -> Outcome {
 fn verify(options: &Options, context: &Context<'_>) -> Report {
     let shell = match shell_path(options) {
         Ok(shell) => shell,
-        Err(report) => return report,
+        Err(report) => return *report,
     };
     if !context.files.is_file(shell.as_path()) {
         return Report::problem(
@@ -533,9 +615,10 @@ fn verify(options: &Options, context: &Context<'_>) -> Report {
     }
 }
 
-fn shell_path(options: &Options) -> Result<ShellPath, Report> {
+fn shell_path(options: &Options) -> Result<ShellPath, Box<Report>> {
     let path = options.shell.clone().unwrap_or_default();
-    ShellPath::new(path).map_err(|error| Report::problem(Outcome::Failed, error.to_string()))
+    ShellPath::new(path)
+        .map_err(|error| Box::new(Report::problem(Outcome::Failed, error.to_string())))
 }
 
 /// The user's home directory from `USERPROFILE`, falling back to `HOME`.
@@ -584,9 +667,16 @@ fn write_log(
     context: &Context<'_>,
     outcome: Outcome,
     detail: &str,
+    err: Terminal,
 ) {
     let Some(log_dir) = log_directory(options, context.env) else {
-        eprintln!("oxide-shell: warning: no log directory (pass --log-dir or set USERPROFILE)");
+        eprintln!(
+            "{}",
+            err.paint(
+                Style::Warn,
+                "oxide-shell: warning: no log directory (pass --log-dir or set USERPROFILE)"
+            )
+        );
         return;
     };
     let record = LogRecord::new(
@@ -597,14 +687,21 @@ fn write_log(
     );
     if let Err(error) = context.log.append(&log_dir, log_stream(kind), &record) {
         eprintln!(
-            "oxide-shell: warning: cannot write log in {}: {error}",
-            log_dir.display()
+            "{}",
+            err.paint(
+                Style::Warn,
+                &format!(
+                    "oxide-shell: warning: cannot write log in {}: {error}",
+                    log_dir.display()
+                )
+            )
         );
     }
 }
 
-fn print_json(value: &Value) {
-    println!("{value}");
+/// Prints the result object on stdout, painted with `style` when `terminal` uses color.
+fn print_json(terminal: Terminal, style: Style, value: &Value) {
+    println!("{}", terminal.paint(style, &value.to_string()));
 }
 
 /// Changed lines between two texts, `-` for removed and `+` for added, in order.

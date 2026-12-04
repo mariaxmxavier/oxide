@@ -52,7 +52,7 @@ exit codes: 0 ok, 1 a step failed (or status found a missing step), 2 usage erro
 /// A subcommand of `oxide`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Command {
-    /// `oxide install`: runs install steps 1-13.
+    /// `oxide install`: runs install steps 1-14.
     Install,
     /// `oxide uninstall`: runs uninstall steps U1-U3.
     Uninstall,
