@@ -1,0 +1,186 @@
+#:schema https://raw.githubusercontent.com/openai/codex/rust-v0.172.0/codex-rs/core/config.schema.json
+#
+# Codex user configuration (CLI, IDE extension and desktop app).
+#
+# Installed by the dotfiles harness as a regenerated copy at $CODEX_HOME/config.toml
+# ($HOME/.codex/config.toml when CODEX_HOME is unset); see harness.toml and README.md.
+# `dotfiles codex apply` and `dotfiles install` replace a drifted copy with this file and move the
+# old one to a backup, so change settings here rather than in the installed copy.
+#
+# Portable settings only. Keep credentials and machine-specific configuration out of Git.
+# Keys are checked against the Codex 0.172 config schema linked above.
+
+# ---------------------------------------------------------------------------
+# Model
+# ---------------------------------------------------------------------------
+
+# Default model for new threads.
+model = "gpt-6-luna"
+# Reasoning effort requested from the model (must be a level the model advertises).
+model_reasoning_effort = "high"
+
+# ---------------------------------------------------------------------------
+# Approvals
+# ---------------------------------------------------------------------------
+
+# Send escalated approval requests to the user instead of the auto-review subagent.
+approvals_reviewer = "user"
+
+# Codex passes completed-turn data as one JSON argument to this command.
+notify = ["node", "-e", 'import(require("node:url").pathToFileURL(require("node:path").join(process.env.CODEX_HOME || require("node:path").join(require("node:os").homedir(), ".codex"), "hook-adapters/dotfiles/notify.mjs")).href)']
+
+# ---------------------------------------------------------------------------
+# MCP servers
+# ---------------------------------------------------------------------------
+
+<<<<<<< HEAD
+# Ruflo coordination server, shared with Claude (ai/shared/mcp/ruflo/start.mjs).
+=======
+# Ruflo (Xavier) coordination server, shared with Claude (ai/shared/mcp/ruflo/start.mjs).
+>>>>>>> xavier/a-assets
+[mcp_servers.ruflo]
+command = "node"
+args = ["-e", 'import(require("node:url").pathToFileURL(require("node:path").join(process.env.CODEX_HOME || require("node:path").join(require("node:os").homedir(), ".codex"), "mcp/ruflo/start.mjs")).href).then((m) => m.main())']
+startup_timeout_sec = 60
+
+# ---------------------------------------------------------------------------
+# TUI
+# ---------------------------------------------------------------------------
+
+[tui]
+
+# --- Status line -----------------------------------------------------------
+
+# Footer items, in order, including token usage and remaining usage limits.
+status_line = [
+  "project-name",          # project root name
+  "current-dir",           # working directory
+  "git-branch",            # current Git branch
+  "branch-changes",        # committed changes against the default branch
+  "task-progress",         # latest update_plan progress
+  "model-with-reasoning",  # model, reasoning level and processing tier
+  "context-remaining",     # percentage of the context window left
+  "used-tokens",           # total tokens used in the session
+  "total-input-tokens",    # input tokens used in the session
+  "total-output-tokens",   # output tokens used in the session
+  "thread-credits",        # estimated thread credits (Enterprise workspaces)
+  "estimated-thread-cost", # estimated thread cost in USD (Enterprise workspaces)
+  "five-hour-limit",       # remaining usage on the primary (5-hour) limit
+  "weekly-limit",          # remaining usage on the secondary (weekly) limit
+  "fast-mode",             # effective processing tier
+]
+# Color status line items from the active syntax theme.
+status_line_use_colors = true
+
+# --- Notifications ---------------------------------------------------------
+
+# The notify command handles completed turns; disable TUI toasts to avoid duplicates.
+notifications = false
+# Notify whether or not the terminal has focus.
+notification_condition = "always"
+# Pick the terminal notification escape sequence automatically.
+notification_method = "auto"
+
+# --- Appearance ------------------------------------------------------------
+
+# Syntax highlighting theme (overrides light/dark auto-detection).
+theme = "monokai-extended-origin"
+# Enable welcome screen, shimmer and spinner animations.
+animations = true
+# Use the compact layout in the resume/fork session picker.
+session_picker_view = "dense"
+
+# ---------------------------------------------------------------------------
+# Notices
+# ---------------------------------------------------------------------------
+
+[notice]
+# Do not show the reminder to switch models when a rate limit is reached.
+hide_rate_limit_model_nudge = true
+
+# ---------------------------------------------------------------------------
+# Features
+# ---------------------------------------------------------------------------
+
+[features]
+# Run lifecycle hooks registered in $CODEX_HOME/hooks.json.
+hooks = true
+# Enable the multi-agent (subagent) tools.
+multi_agent = true
+# Enable Memories across threads (off by default).
+memories = true
+
+# ---------------------------------------------------------------------------
+# Agents
+# ---------------------------------------------------------------------------
+
+[agents]
+# Maximum spawned agent threads open at once per session (formerly `max_threads`).
+max_concurrent_threads_per_session = 12
+# Maximum nesting depth for spawned agent threads.
+max_depth = 10
+
+# ---------------------------------------------------------------------------
+# Windows
+# ---------------------------------------------------------------------------
+
+[windows]
+# Native Windows sandbox without the elevated setup step; ignored on other platforms.
+sandbox = "unelevated"
+
+# ---------------------------------------------------------------------------
+# Desktop app
+# ---------------------------------------------------------------------------
+# Settings owned by the Codex desktop app. The CLI stores [desktop] as an opaque table.
+
+[desktop]
+# Show the pointer (hand) cursor over clickable controls.
+usePointerCursors = true
+# Queue messages sent while a turn is running instead of steering it.
+followUpQueueMode = "queue"
+# Show work in conversations as steps with prose summaries.
+conversationDetailMode = "STEPS_PROSE"
+
+# --- Appearance ------------------------------------------------------------
+
+# Light chrome theme.
+[desktop.appearanceLightChromeTheme]
+# Accent color for highlights and controls.
+accent = "#339cff"
+# Contrast level for the chrome theme.
+contrast = 50
+# Foreground text color.
+ink = "#1a1c1f"
+# Allow translucent window backgrounds.
+opaqueWindows = false
+# Background surface color.
+surface = "#ffffff"
+
+[desktop.appearanceLightChromeTheme.semanticColors]
+# Added lines in diffs.
+diffAdded = "#00a240"
+# Removed lines in diffs.
+diffRemoved = "#ba2623"
+# Skill mentions.
+skill = "#924ff7"
+
+# Dark chrome theme.
+[desktop.appearanceDarkChromeTheme]
+# Accent color for highlights and controls.
+accent = "#339cff"
+# Contrast level for the chrome theme.
+contrast = 60
+# Foreground text color.
+ink = "#ffffff"
+# Allow translucent window backgrounds.
+opaqueWindows = false
+# Background surface color.
+surface = "#181818"
+
+[desktop.appearanceDarkChromeTheme.semanticColors]
+# Added lines in diffs.
+diffAdded = "#40c977"
+# Removed lines in diffs.
+diffRemoved = "#fa423e"
+# Skill mentions.
+skill = "#ad7bf9"

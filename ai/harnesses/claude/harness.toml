@@ -1,0 +1,116 @@
+# Image of the Claude Code user directory (~/.claude, or $CLAUDE_CONFIG_DIR when set).
+#
+# `dotfiles claude apply` makes every [[entries]] item exist in the target exactly as declared.
+# `dotfiles claude clean` also moves every other top-level item to ~/.claude-backups/<timestamp>/,
+# except the Claude Code runtime state listed in [runtime].keep.
+# Nothing outside this file is allowed to change Claude's behavior from the user directory.
+#
+# mode = "link"  symlink to the source in this checkout (content is edited here, in Git)
+# mode = "copy"  regenerated copy; Claude Code may write to it, and apply/clean resets it
+version = 1
+
+[[entries]]
+name = "CLAUDE.md"
+source = "ai/harnesses/claude/CLAUDE.md"
+mode = "link"
+
+# Shared operating manual (also linked to $CODEX_HOME/AGENTS.md). CLAUDE.md loads it with
+# `@~/.claude/AGENTS.md`; the AGENTS.md plugin reads only project AGENTS.md files.
+[[entries]]
+name = "AGENTS.md"
+source = "ai/shared/instructions/AGENTS.md"
+mode = "link"
+
+[[entries]]
+name = "settings.json"
+source = "ai/harnesses/claude/settings.json"
+mode = "copy"
+
+[[entries]]
+name = "hooks"
+source = "ai/harnesses/claude/hooks"
+mode = "link"
+
+# Status line script; settings.json statusLine and subagentStatusLine run statusline/statusline.mjs.
+[[entries]]
+name = "statusline"
+source = "ai/harnesses/claude/statusline"
+mode = "link"
+
+# Copy, not link: Claude Code may write this file (for example from /keybindings).
+[[entries]]
+name = "keybindings.json"
+source = "ai/harnesses/claude/keybindings.json"
+mode = "copy"
+
+# One link per skill (~/.claude/skills/<skill>) inside a real folder, so anything Claude Code
+# adds there itself (such as claude.ai skills it syncs into skills/synced) never lands in this
+# checkout and is moved to the backup folder on install.
+[[entries]]
+name = "skills"
+source = "ai/shared/skills"
+mode = "children"
+
+# Claude discovers a mod as a skills-directory plugin without a marketplace install.
+[[entries]]
+name = "skills/agent-rows"
+source = "ai/harnesses/claude/mods/agent-rows"
+mode = "link"
+
+<<<<<<< HEAD
+# Ruflo MCP server, contributed as a skills-directory plugin (ai/shared/mcp/ruflo/.mcp.json).
+=======
+# Ruflo (Xavier) MCP server, contributed as a skills-directory plugin (ai/shared/mcp/ruflo/.mcp.json).
+>>>>>>> xavier/a-assets
+[[entries]]
+name = "skills/ruflo-mcp"
+source = "ai/shared/mcp/ruflo"
+mode = "link"
+
+[[entries]]
+name = "agents"
+source = "ai/shared/agents"
+mode = "link"
+
+# Saved dynamic workflows (/<name>). Claude-only: Codex has no workflow runtime.
+[[entries]]
+name = "workflows"
+source = "ai/harnesses/claude/workflows"
+mode = "link"
+
+# Files and folders Claude Code creates for its own state: credentials, history, sessions,
+# transcripts and caches. They do not configure behavior, so clean keeps them.
+# Plugins are kept on disk but only those enabled in settings.json are active.
+[runtime]
+keep = [
+  ".credentials.json",
+  ".last-cleanup",
+  ".last-update-result.json",
+  "backups",
+  "cache",
+  "chrome",
+  "daemon",
+  "daemon.log",
+  "debug",
+  "downloads",
+  "file-history",
+  "history.jsonl",
+  "ide",
+  "jobs",
+  "logs",
+  "mcp-needs-auth-cache.json",
+  "paste-cache",
+  "plans",
+  "plugins",
+  "projects",
+  "session-env",
+  "sessions",
+  "shell-snapshots",
+  "state",
+  "stats-cache.json",
+  "statsig",
+  "tasks",
+  "teams",
+  "telemetry",
+  "todos",
+]

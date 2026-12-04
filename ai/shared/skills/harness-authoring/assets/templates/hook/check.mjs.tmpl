@@ -1,0 +1,17 @@
+/**
+ * {{description}}
+ *
+ * Event: {{event}}{{matcherNote}}. TODO(new): name the event fields this check reads.
+ * Returns null to allow, { deny, message } to block, or { context } to add model context.
+ * Keep it pure: no network, no writes. Any unexpected input allows.
+ */
+
+/** systemMessage shown to the user when this check allows the call. TODO(new): say what passed. */
+export const PASS = "{{id}}: ok";
+
+export function check(event) {
+  if (event?.hook_event_name !== "{{event}}") return null;
+{{guard}}
+  // TODO(new): decide, then return null, { deny, message } or { context }.
+  return null;
+}

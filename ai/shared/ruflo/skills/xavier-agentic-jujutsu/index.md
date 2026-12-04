@@ -1,0 +1,3 @@
+# xavier-agentic-jujutsu
+
+* [SKILL.md](SKILL.md) - Quantum-resistant, self-learning version control for AI agents with ReasoningBank intelligence and multi-agent coordination

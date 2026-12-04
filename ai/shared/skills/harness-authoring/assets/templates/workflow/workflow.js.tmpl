@@ -1,0 +1,20 @@
+export const meta = {
+  name: {{nameJs}},
+  description: {{descriptionJs}},
+}
+
+// Claude Code workflow. Runs as /{{name}}; `args` holds the caller's input (undefined when none).
+// No import, no filesystem or shell access here, no Date.now() or Math.random(): agents do the work.
+
+phase('Survey')
+const survey = await agent(
+  'TODO(new): a self-contained prompt that lists the items to work on.',
+  { schema: { type: 'object', required: ['items'], properties: { items: { type: 'array', items: { type: 'string' } } } } },
+)
+
+phase('Work')
+const results = await pipeline(survey?.items ?? [], item =>
+  agent(`TODO(new): a self-contained prompt for one item: ${item}`, { label: item }),
+)
+
+return results.filter(Boolean)

@@ -1,0 +1,259 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-settings.json",
+  "tui": "fullscreen",
+  "theme": "dark-ansi",
+  "viewMode": "verbose",
+  "verbose": true,
+  "showThinkingSummaries": true,
+  "timeFormat": "12-hour",
+  "model": "opus",
+  "outputStyle": "Concise",
+  "switchModelsOnFlag": false,
+  "modelSettings": {
+    "claude-opus-5-5": {
+      "effortLevel": "low"
+    },
+    "claude-sonnet-5-5": {
+      "effortLevel": "low"
+    }
+  },
+  "autoCompactEnabled": true,
+  "pluginConfigs": {
+    "cc-plugin-agents-md@builtin": {
+      "options": {
+        "instructionFiles": "claude-md-and-agents-md"
+      }
+    }
+  },
+  "skillListingBudgetFraction": 0.06,
+  "plansDirectory": "./docs/plans",
+  "enableWorkflows": true,
+  "attribution": {
+    "commit": "Co-Authored-By: Claude <noreply@anthropic.com>",
+    "pr": "🤖 Generated with [Claude Code](https://claude.com/claude-code)"
+  },
+  "remoteControlAtStartup": true,
+  "inputNeededNotifEnabled": true,
+  "agentPushNotifEnabled": true,
+  "preferredNotifChannel": "auto",
+  "enabledPlugins": {},
+  "statusLine": {
+    "type": "command",
+    "command": "node \"${CLAUDE_CONFIG_DIR:-$HOME/.claude}/statusline/statusline.mjs\"",
+    "padding": 0
+  },
+  "subagentStatusLine": {
+    "type": "command",
+    "command": "node \"${CLAUDE_CONFIG_DIR:-$HOME/.claude}/statusline/statusline.mjs\" --subagent"
+  },
+  "permissions": {
+    "defaultMode": "auto",
+    "allow": [
+      "Bash(pnpm:*)",
+      "Bash(bun:*)",
+      "Bash(cargo:*)",
+      "Bash(mise:*)",
+      "Bash(find:*)",
+      "Bash(printf:*)",
+      "Bash(gh:*)",
+      "Read(**)"
+    ],
+    "deny": [
+      "Read(./.env)",
+      "Read(./.env.*)"
+    ]
+  },
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_CONFIG_DIR:-$HOME/.claude}/hooks/run.mjs\" uv-preference",
+            "timeout": 10,
+            "statusMessage": "Checking uv preference"
+          },
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_CONFIG_DIR:-$HOME/.claude}/hooks/run.mjs\" npm-script-preference",
+            "timeout": 10,
+            "statusMessage": "Checking npm script preference"
+          },
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_CONFIG_DIR:-$HOME/.claude}/hooks/run.mjs\" no-poll-loops",
+            "timeout": 10,
+            "statusMessage": "Checking for sleep loops"
+          },
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_CONFIG_DIR:-$HOME/.claude}/hooks/run.mjs\" ruflo-pre-bash",
+            "timeout": 10,
+            "statusMessage": "Checking Bash with Ruflo"
+          },
+          {
+            "type": "command",
+            "command": "~/.oxide/bin/oxide-shell.exe hook claude-pre-tool-use",
+            "timeout": 10,
+            "statusMessage": "Tagging subagent shell logs"
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_CONFIG_DIR:-$HOME/.claude}/hooks/run.mjs\" okf-docs",
+            "timeout": 20,
+            "statusMessage": "Checking OKF documentation"
+          },
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_CONFIG_DIR:-$HOME/.claude}/hooks/run.mjs\" desktop-notify-stop",
+            "timeout": 10,
+            "statusMessage": "Running desktop-notify-stop"
+          },
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_CONFIG_DIR:-$HOME/.claude}/hooks/run.mjs\" ruflo-auto-memory-sync",
+            "timeout": 10,
+            "statusMessage": "Syncing Ruflo auto-memory"
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "Write|Edit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_CONFIG_DIR:-$HOME/.claude}/hooks/run.mjs\" python-format",
+            "timeout": 20,
+            "statusMessage": "Formatting Python with Black"
+          },
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_CONFIG_DIR:-$HOME/.claude}/hooks/run.mjs\" python-docstrings",
+            "timeout": 10,
+            "statusMessage": "Checking Python docstrings"
+          },
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_CONFIG_DIR:-$HOME/.claude}/hooks/run.mjs\" mermaid-validate",
+            "timeout": 20,
+            "statusMessage": "Checking Mermaid diagrams"
+          }
+        ]
+      },
+      {
+        "matcher": "Write|Edit|MultiEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_CONFIG_DIR:-$HOME/.claude}/hooks/run.mjs\" ruflo-post-edit",
+            "timeout": 10,
+            "statusMessage": "Running Ruflo post-edit"
+          }
+        ]
+      }
+    ],
+    "Notification": [
+      {
+        "matcher": "permission_prompt|idle_prompt|agent_needs_input|agent_completed",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_CONFIG_DIR:-$HOME/.claude}/hooks/run.mjs\" desktop-notify",
+            "timeout": 5,
+            "statusMessage": "Sending desktop notification"
+          }
+        ]
+      }
+    ],
+    "SessionStart": [
+      {
+        "matcher": "compact",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_CONFIG_DIR:-$HOME/.claude}/hooks/run.mjs\" compact-restore",
+            "timeout": 5,
+            "statusMessage": "Restoring compaction snapshot"
+          }
+        ]
+      },
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_CONFIG_DIR:-$HOME/.claude}/hooks/run.mjs\" ruflo-session-restore",
+            "timeout": 15,
+            "statusMessage": "Restoring Ruflo session"
+          },
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_CONFIG_DIR:-$HOME/.claude}/hooks/run.mjs\" ruflo-auto-memory-import",
+            "timeout": 8,
+            "statusMessage": "Importing Ruflo auto-memory"
+          }
+        ]
+      }
+    ],
+    "PreCompact": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_CONFIG_DIR:-$HOME/.claude}/hooks/run.mjs\" compact-snapshot",
+            "timeout": 10,
+            "statusMessage": "Saving compaction snapshot"
+          }
+        ]
+      },
+      {
+        "matcher": "manual",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_CONFIG_DIR:-$HOME/.claude}/hooks/run.mjs\" ruflo-compact-manual",
+            "timeout": 10,
+            "statusMessage": "Saving Ruflo compaction state"
+          }
+        ]
+      },
+      {
+        "matcher": "auto",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_CONFIG_DIR:-$HOME/.claude}/hooks/run.mjs\" ruflo-compact-auto",
+            "timeout": 10,
+            "statusMessage": "Saving Ruflo compaction state"
+          }
+        ]
+      }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_CONFIG_DIR:-$HOME/.claude}/hooks/run.mjs\" mermaid-prompt",
+            "timeout": 5,
+            "statusMessage": "Checking for diagram requests"
+          },
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_CONFIG_DIR:-$HOME/.claude}/hooks/run.mjs\" ruflo-route",
+            "timeout": 10,
+            "statusMessage": "Routing prompt with Ruflo"
+          }
+        ]
+      }
+    ]
+  }
+}

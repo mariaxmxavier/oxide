@@ -1,0 +1,7 @@
+{
+  "claudeCode": "2.1.332",
+  "agentSdk": "0.3.332",
+  "agentSdkTarball": "https://registry.npmjs.org/@anthropic-ai/claude-agent-sdk/-/claude-agent-sdk-0.3.332.tgz",
+  "settingsSchema": "https://json.schemastore.org/claude-code-settings.json",
+  "keybindingsSchema": "https://json.schemastore.org/claude-code-keybindings.json"
+}

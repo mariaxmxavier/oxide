@@ -1,0 +1,175 @@
+{
+  "description": "Dotfiles-managed Codex hooks. Rendered from ai/shared/hooks/inventory.yaml by `bun run render:codex-hooks`; do not edit.",
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node -e \"require('node:child_process').spawnSync(process.execPath,[require('node:path').join(process.env.CODEX_HOME||require('node:path').join(process.env.HOME||process.env.USERPROFILE,'.codex'),'hook-adapters','dotfiles','run.mjs'),'no-poll-loops'],{stdio:'inherit'})\" || true",
+            "commandWindows": "cmd /c 'if defined CODEX_HOME (node \"%CODEX_HOME%\\hook-adapters\\dotfiles\\run.mjs\" no-poll-loops) else (node \"%USERPROFILE%\\.codex\\hook-adapters\\dotfiles\\run.mjs\" no-poll-loops) & if errorlevel 1 exit /b 0'",
+            "timeout": 10,
+            "statusMessage": "Checking for sleep loops"
+          },
+          {
+            "type": "command",
+            "command": "node -e \"require('node:child_process').spawnSync(process.execPath,[require('node:path').join(process.env.CODEX_HOME||require('node:path').join(process.env.HOME||process.env.USERPROFILE,'.codex'),'hook-adapters','dotfiles','run.mjs'),'ruflo-pre-bash'],{stdio:'inherit'})\" || true",
+            "commandWindows": "if defined CODEX_HOME (node \"%CODEX_HOME%\\hook-adapters\\dotfiles\\run.mjs\" ruflo-pre-bash) else (node \"%USERPROFILE%\\.codex\\hook-adapters\\dotfiles\\run.mjs\" ruflo-pre-bash) & if errorlevel 1 exit /b 0",
+            "timeout": 10,
+            "statusMessage": "Checking Bash with Ruflo"
+          }
+        ]
+      }
+    ],
+    "SessionStart": [
+      {
+        "matcher": "startup|resume",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node -e \"require('node:child_process').spawnSync(process.execPath,[require('node:path').join(process.env.CODEX_HOME||require('node:path').join(process.env.HOME||process.env.USERPROFILE,'.codex'),'hook-adapters','dotfiles','run.mjs'),'harness-session-start'],{stdio:'inherit'})\" || true",
+            "commandWindows": "cmd /c 'if defined CODEX_HOME (node \"%CODEX_HOME%\\hook-adapters\\dotfiles\\run.mjs\" harness-session-start) else (node \"%USERPROFILE%\\.codex\\hook-adapters\\dotfiles\\run.mjs\" harness-session-start) & if errorlevel 1 exit /b 0'",
+            "timeout": 3,
+            "statusMessage": "Loading workstation guidance"
+          }
+        ]
+      },
+      {
+        "matcher": "compact",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node -e \"require('node:child_process').spawnSync(process.execPath,[require('node:path').join(process.env.CODEX_HOME||require('node:path').join(process.env.HOME||process.env.USERPROFILE,'.codex'),'hook-adapters','dotfiles','run.mjs'),'compact-restore'],{stdio:'inherit'})\" || true",
+            "commandWindows": "cmd /c 'if defined CODEX_HOME (node \"%CODEX_HOME%\\hook-adapters\\dotfiles\\run.mjs\" compact-restore) else (node \"%USERPROFILE%\\.codex\\hook-adapters\\dotfiles\\run.mjs\" compact-restore) & if errorlevel 1 exit /b 0'",
+            "timeout": 5,
+            "statusMessage": "Restoring compaction snapshot"
+          }
+        ]
+      },
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node -e \"require('node:child_process').spawnSync(process.execPath,[require('node:path').join(process.env.CODEX_HOME||require('node:path').join(process.env.HOME||process.env.USERPROFILE,'.codex'),'hook-adapters','dotfiles','run.mjs'),'ruflo-session-restore'],{stdio:'inherit'})\" || true",
+            "commandWindows": "if defined CODEX_HOME (node \"%CODEX_HOME%\\hook-adapters\\dotfiles\\run.mjs\" ruflo-session-restore) else (node \"%USERPROFILE%\\.codex\\hook-adapters\\dotfiles\\run.mjs\" ruflo-session-restore) & if errorlevel 1 exit /b 0",
+            "timeout": 15,
+            "statusMessage": "Restoring Ruflo session"
+          },
+          {
+            "type": "command",
+            "command": "node -e \"require('node:child_process').spawnSync(process.execPath,[require('node:path').join(process.env.CODEX_HOME||require('node:path').join(process.env.HOME||process.env.USERPROFILE,'.codex'),'hook-adapters','dotfiles','run.mjs'),'ruflo-auto-memory-import'],{stdio:'inherit'})\" || true",
+            "commandWindows": "if defined CODEX_HOME (node \"%CODEX_HOME%\\hook-adapters\\dotfiles\\run.mjs\" ruflo-auto-memory-import) else (node \"%USERPROFILE%\\.codex\\hook-adapters\\dotfiles\\run.mjs\" ruflo-auto-memory-import) & if errorlevel 1 exit /b 0",
+            "timeout": 8,
+            "statusMessage": "Importing Ruflo auto-memory"
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "apply_patch",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node -e \"require('node:child_process').spawnSync(process.execPath,[require('node:path').join(process.env.CODEX_HOME||require('node:path').join(process.env.HOME||process.env.USERPROFILE,'.codex'),'hook-adapters','dotfiles','run.mjs'),'python-format'],{stdio:'inherit'})\" || true",
+            "commandWindows": "cmd /c 'if defined CODEX_HOME (node \"%CODEX_HOME%\\hook-adapters\\dotfiles\\run.mjs\" python-format) else (node \"%USERPROFILE%\\.codex\\hook-adapters\\dotfiles\\run.mjs\" python-format) & if errorlevel 1 exit /b 0'",
+            "timeout": 20,
+            "statusMessage": "Formatting Python with Black"
+          },
+          {
+            "type": "command",
+            "command": "node -e \"require('node:child_process').spawnSync(process.execPath,[require('node:path').join(process.env.CODEX_HOME||require('node:path').join(process.env.HOME||process.env.USERPROFILE,'.codex'),'hook-adapters','dotfiles','run.mjs'),'python-docstrings'],{stdio:'inherit'})\" || true",
+            "commandWindows": "cmd /c 'if defined CODEX_HOME (node \"%CODEX_HOME%\\hook-adapters\\dotfiles\\run.mjs\" python-docstrings) else (node \"%USERPROFILE%\\.codex\\hook-adapters\\dotfiles\\run.mjs\" python-docstrings) & if errorlevel 1 exit /b 0'",
+            "timeout": 10,
+            "statusMessage": "Checking Python docstrings"
+          },
+          {
+            "type": "command",
+            "command": "node -e \"require('node:child_process').spawnSync(process.execPath,[require('node:path').join(process.env.CODEX_HOME||require('node:path').join(process.env.HOME||process.env.USERPROFILE,'.codex'),'hook-adapters','dotfiles','run.mjs'),'mermaid-validate'],{stdio:'inherit'})\" || true",
+            "commandWindows": "cmd /c 'if defined CODEX_HOME (node \"%CODEX_HOME%\\hook-adapters\\dotfiles\\run.mjs\" mermaid-validate) else (node \"%USERPROFILE%\\.codex\\hook-adapters\\dotfiles\\run.mjs\" mermaid-validate) & if errorlevel 1 exit /b 0'",
+            "timeout": 20,
+            "statusMessage": "Checking Mermaid diagrams"
+          },
+          {
+            "type": "command",
+            "command": "node -e \"require('node:child_process').spawnSync(process.execPath,[require('node:path').join(process.env.CODEX_HOME||require('node:path').join(process.env.HOME||process.env.USERPROFILE,'.codex'),'hook-adapters','dotfiles','run.mjs'),'ruflo-post-edit'],{stdio:'inherit'})\" || true",
+            "commandWindows": "if defined CODEX_HOME (node \"%CODEX_HOME%\\hook-adapters\\dotfiles\\run.mjs\" ruflo-post-edit) else (node \"%USERPROFILE%\\.codex\\hook-adapters\\dotfiles\\run.mjs\" ruflo-post-edit) & if errorlevel 1 exit /b 0",
+            "timeout": 10,
+            "statusMessage": "Running Ruflo post-edit"
+          }
+        ]
+      }
+    ],
+    "PreCompact": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node -e \"require('node:child_process').spawnSync(process.execPath,[require('node:path').join(process.env.CODEX_HOME||require('node:path').join(process.env.HOME||process.env.USERPROFILE,'.codex'),'hook-adapters','dotfiles','run.mjs'),'compact-snapshot'],{stdio:'inherit'})\" || true",
+            "commandWindows": "cmd /c 'if defined CODEX_HOME (node \"%CODEX_HOME%\\hook-adapters\\dotfiles\\run.mjs\" compact-snapshot) else (node \"%USERPROFILE%\\.codex\\hook-adapters\\dotfiles\\run.mjs\" compact-snapshot) & if errorlevel 1 exit /b 0'",
+            "timeout": 10,
+            "statusMessage": "Saving compaction snapshot"
+          }
+        ]
+      },
+      {
+        "matcher": "manual",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node -e \"require('node:child_process').spawnSync(process.execPath,[require('node:path').join(process.env.CODEX_HOME||require('node:path').join(process.env.HOME||process.env.USERPROFILE,'.codex'),'hook-adapters','dotfiles','run.mjs'),'ruflo-compact-manual'],{stdio:'inherit'})\" || true",
+            "commandWindows": "if defined CODEX_HOME (node \"%CODEX_HOME%\\hook-adapters\\dotfiles\\run.mjs\" ruflo-compact-manual) else (node \"%USERPROFILE%\\.codex\\hook-adapters\\dotfiles\\run.mjs\" ruflo-compact-manual) & if errorlevel 1 exit /b 0",
+            "timeout": 10,
+            "statusMessage": "Saving Ruflo compaction state"
+          }
+        ]
+      },
+      {
+        "matcher": "auto",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node -e \"require('node:child_process').spawnSync(process.execPath,[require('node:path').join(process.env.CODEX_HOME||require('node:path').join(process.env.HOME||process.env.USERPROFILE,'.codex'),'hook-adapters','dotfiles','run.mjs'),'ruflo-compact-auto'],{stdio:'inherit'})\" || true",
+            "commandWindows": "if defined CODEX_HOME (node \"%CODEX_HOME%\\hook-adapters\\dotfiles\\run.mjs\" ruflo-compact-auto) else (node \"%USERPROFILE%\\.codex\\hook-adapters\\dotfiles\\run.mjs\" ruflo-compact-auto) & if errorlevel 1 exit /b 0",
+            "timeout": 10,
+            "statusMessage": "Saving Ruflo compaction state"
+          }
+        ]
+      }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node -e \"require('node:child_process').spawnSync(process.execPath,[require('node:path').join(process.env.CODEX_HOME||require('node:path').join(process.env.HOME||process.env.USERPROFILE,'.codex'),'hook-adapters','dotfiles','run.mjs'),'mermaid-prompt'],{stdio:'inherit'})\" || true",
+            "commandWindows": "cmd /c 'if defined CODEX_HOME (node \"%CODEX_HOME%\\hook-adapters\\dotfiles\\run.mjs\" mermaid-prompt) else (node \"%USERPROFILE%\\.codex\\hook-adapters\\dotfiles\\run.mjs\" mermaid-prompt) & if errorlevel 1 exit /b 0'",
+            "timeout": 5,
+            "statusMessage": "Checking for diagram requests"
+          },
+          {
+            "type": "command",
+            "command": "node -e \"require('node:child_process').spawnSync(process.execPath,[require('node:path').join(process.env.CODEX_HOME||require('node:path').join(process.env.HOME||process.env.USERPROFILE,'.codex'),'hook-adapters','dotfiles','run.mjs'),'ruflo-route'],{stdio:'inherit'})\" || true",
+            "commandWindows": "if defined CODEX_HOME (node \"%CODEX_HOME%\\hook-adapters\\dotfiles\\run.mjs\" ruflo-route) else (node \"%USERPROFILE%\\.codex\\hook-adapters\\dotfiles\\run.mjs\" ruflo-route) & if errorlevel 1 exit /b 0",
+            "timeout": 10,
+            "statusMessage": "Routing prompt with Ruflo"
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node -e \"require('node:child_process').spawnSync(process.execPath,[require('node:path').join(process.env.CODEX_HOME||require('node:path').join(process.env.HOME||process.env.USERPROFILE,'.codex'),'hook-adapters','dotfiles','run.mjs'),'ruflo-auto-memory-sync'],{stdio:'inherit'})\" || true",
+            "commandWindows": "if defined CODEX_HOME (node \"%CODEX_HOME%\\hook-adapters\\dotfiles\\run.mjs\" ruflo-auto-memory-sync) else (node \"%USERPROFILE%\\.codex\\hook-adapters\\dotfiles\\run.mjs\" ruflo-auto-memory-sync) & if errorlevel 1 exit /b 0",
+            "timeout": 10,
+            "statusMessage": "Syncing Ruflo auto-memory"
+          }
+        ]
+      }
+    ]
+  }
+}

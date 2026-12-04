@@ -1,0 +1,32 @@
+{
+  "repository": "openai/codex",
+  "tag": "rust-v0.172.0",
+  "revision": "3d86e43b075adeba2193ec5c22ac92f55afd82e6",
+  "path": "codex-rs/hooks/schema/generated",
+  "files": [
+    "interrupt.command.input.schema.json",
+    "interrupt.command.output.schema.json",
+    "model-request.command.input.schema.json",
+    "permission-request.command.input.schema.json",
+    "permission-request.command.output.schema.json",
+    "post-compact.command.input.schema.json",
+    "post-compact.command.output.schema.json",
+    "post-tool-use.command.input.schema.json",
+    "post-tool-use.command.output.schema.json",
+    "pre-compact.command.input.schema.json",
+    "pre-compact.command.output.schema.json",
+    "pre-tool-use.command.input.schema.json",
+    "pre-tool-use.command.output.schema.json",
+    "session-end.command.input.schema.json",
+    "session-start.command.input.schema.json",
+    "session-start.command.output.schema.json",
+    "stop.command.input.schema.json",
+    "stop.command.output.schema.json",
+    "subagent-start.command.input.schema.json",
+    "subagent-start.command.output.schema.json",
+    "subagent-stop.command.input.schema.json",
+    "subagent-stop.command.output.schema.json",
+    "user-prompt-submit.command.input.schema.json",
+    "user-prompt-submit.command.output.schema.json"
+  ]
+}

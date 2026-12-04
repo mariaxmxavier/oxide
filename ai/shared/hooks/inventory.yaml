@@ -1,0 +1,161 @@
+# Hook intent, one entry per hook. Single source for every harness registration.
+#
+# id         file name of the check under checks/ (checks/<id>.mjs, exports check(event))
+# event      hook event name, as the harness documents it
+# matcher    tool or source matcher per harness: { claude: ..., codex: ... }. Omit a harness to
+#            skip it there; "" matches everything (use "" for events that take no matcher)
+# timeout    seconds
+# status     status line shown while the hook runs
+#
+# A check returns null to allow, { deny, message } to block, or { context } to add model context.
+# Harness adapters translate that result into each harness's output format and fail open on errors.
+#
+# Renders: `bun run render:claude-settings` (settings.json "hooks") and `bun run render:codex-hooks`
+# (codex/hooks.json). Scaffold an entry with `bun run new hook <id> ...` (harness-authoring skill).
+hooks:
+  - id: uv-preference
+    description: Deny pip install/uninstall in a project that has a uv.lock.
+    event: PreToolUse
+    matcher: { claude: Bash }
+    timeout: 10
+    status: Checking uv preference
+
+  - id: npm-script-preference
+    description: Deny npx/bunx/pnpm dlx when package.json already has a script for that binary.
+    event: PreToolUse
+    matcher: { claude: Bash }
+    timeout: 10
+    status: Checking npm script preference
+
+  - id: no-poll-loops
+    description: Deny sleep polling loops and watch -n.
+    event: PreToolUse
+    matcher: { claude: Bash, codex: Bash }
+    timeout: 10
+    status: Checking for sleep loops
+
+  - id: harness-session-start
+    description: Remind a new Codex session that dotfiles manage the agent configuration.
+    event: SessionStart
+    matcher: { codex: startup|resume }
+    timeout: 3
+    status: Loading workstation guidance
+
+  - id: okf-docs
+    description: Block the end of a task until every file it wrote has an OKF document (okf-docs skill).
+    event: Stop
+    matcher: { claude: "" }
+    timeout: 20
+    status: Checking OKF documentation
+
+  - id: python-format
+    description: Run Black on Python files a file-edit tool just wrote inside the working directory.
+    event: PostToolUse
+    matcher: { claude: Write|Edit, codex: apply_patch }
+    timeout: 20
+    status: Formatting Python with Black
+
+  - id: python-docstrings
+    description: Report missing or incomplete Google-style docstrings in Python files a file-edit tool just wrote.
+    event: PostToolUse
+    matcher: { claude: Write|Edit, codex: apply_patch }
+    timeout: 10
+    status: Checking Python docstrings
+
+  - id: desktop-notify
+    description: Show an OS desktop notification when Claude Code needs input or finishes.
+    event: Notification
+    matcher: { claude: permission_prompt|idle_prompt|agent_needs_input|agent_completed }
+    timeout: 5
+    status: Sending desktop notification
+
+  - id: compact-restore
+    description: Restore the pre-compaction snapshot as model context after compaction.
+    event: SessionStart
+    matcher: { claude: compact, codex: compact }
+    timeout: 5
+    status: Restoring compaction snapshot
+
+  - id: compact-snapshot
+    description: "Save the session's git state to a snapshot file before context compaction."
+    event: PreCompact
+    matcher: { claude: "", codex: "" }
+    timeout: 10
+    status: Saving compaction snapshot
+
+  - id: desktop-notify-stop
+    description: Notify when the main Claude agent finishes a response.
+    event: Stop
+    matcher: { claude: "" }
+    timeout: 10
+    status: Running desktop-notify-stop
+
+  - id: mermaid-validate
+    description: Block a file-edit tool that wrote a Mermaid diagram with an unknown type, unbalanced block or a renderer error.
+    event: PostToolUse
+    matcher: { claude: Write|Edit, codex: apply_patch }
+    timeout: 20
+    status: Checking Mermaid diagrams
+
+  - id: mermaid-prompt
+    description: Add model context that loads the mermaid-graph skill when a prompt asks for a diagram.
+    event: UserPromptSubmit
+    matcher: { claude: "", codex: "" }
+    timeout: 5
+    status: Checking for diagram requests
+
+  - id: ruflo-pre-bash
+    description: "Run Ruflo's pre-bash gate on Bash commands; exit 2 denies the call."
+    event: PreToolUse
+    matcher: { claude: Bash, codex: Bash }
+    timeout: 10
+    status: Checking Bash with Ruflo
+
+  - id: ruflo-post-edit
+    description: "Run Ruflo's post-edit hook on files a file-edit tool just wrote."
+    event: PostToolUse
+    matcher: { claude: Write|Edit|MultiEdit, codex: apply_patch }
+    timeout: 10
+    status: Running Ruflo post-edit
+
+  - id: ruflo-compact-manual
+    description: "Run Ruflo's manual-compaction hook, then session-end, before a manual compact."
+    event: PreCompact
+    matcher: { claude: manual, codex: manual }
+    timeout: 10
+    status: Saving Ruflo compaction state
+
+  - id: ruflo-compact-auto
+    description: "Run Ruflo's auto-compaction hook, then session-end, before an automatic compact."
+    event: PreCompact
+    matcher: { claude: auto, codex: auto }
+    timeout: 10
+    status: Saving Ruflo compaction state
+
+  - id: ruflo-route
+    description: "Run Ruflo's route hook on each prompt and add its routing context."
+    event: UserPromptSubmit
+    matcher: { claude: "", codex: "" }
+    timeout: 10
+    status: Routing prompt with Ruflo
+
+  - id: ruflo-session-restore
+    description: "Run Ruflo's session-restore hook and add the restored session context."
+    event: SessionStart
+    matcher: { claude: "", codex: "" }
+    timeout: 15
+    status: Restoring Ruflo session
+
+  - id: ruflo-auto-memory-import
+    description: Import Claude auto-memory at session start through the Ruflo runtime.
+    event: SessionStart
+    matcher: { claude: "", codex: "" }
+    timeout: 8
+    status: Importing Ruflo auto-memory
+
+  - id: ruflo-auto-memory-sync
+    description: Sync Claude auto-memory through the Ruflo runtime when a response finishes.
+    event: Stop
+    matcher: { claude: "", codex: "" }
+    timeout: 10
+    status: Syncing Ruflo auto-memory

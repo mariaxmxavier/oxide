@@ -1,0 +1,9 @@
+{
+  "name": "ruflo-mcp",
+  "version": "1.0.0",
+<<<<<<< HEAD
+  "description": "Ruflo coordination MCP server for Claude Code."
+=======
+  "description": "Ruflo (Xavier) coordination MCP server for Claude Code."
+>>>>>>> xavier/a-assets
+}

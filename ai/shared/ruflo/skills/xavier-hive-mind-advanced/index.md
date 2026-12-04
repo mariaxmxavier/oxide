@@ -1,0 +1,3 @@
+# xavier-hive-mind-advanced
+
+* [SKILL.md](SKILL.md) - Advanced Hive Mind collective intelligence system for queen-led multi-agent coordination with consensus mechanisms and persistent memory

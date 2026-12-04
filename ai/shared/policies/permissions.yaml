@@ -1,0 +1,89 @@
+# Permission intent, one entry per rule. Single source for every harness's permission settings.
+#
+# `bun run render:claude-settings` writes ai/harnesses/claude/settings.json `permissions` from this
+# file; `bun run check:claude-settings` fails when the rendered copy is stale. Never edit the
+# rendered `permissions` block by hand.
+#
+# defaultMode  starting permission mode, per harness (omit a harness to leave its default)
+# rules        list of rules:
+#   id           unique kebab-case name
+#   decision     allow | deny | ask
+#   description  what the rule does and why it exists
+#   rule         the rule in each harness's own syntax (omit a harness to skip it there)
+#
+# Claude syntax: https://code.claude.com/docs/en/permissions. Deny beats ask beats allow, so a deny
+# rule here wins over any allow rule, in this file or in a project's .claude/settings.json.
+# A Codex binding is added later as a `codex:` key under `rule` (and under `defaultMode`), rendered
+# by its own script; nothing reads that key yet.
+
+defaultMode:
+  # auto: a classifier approves or prompts for each tool call, instead of a prompt on first use.
+  # Only takes effect from user or managed settings, which is where this renders.
+  claude: auto
+
+rules:
+  # Package managers and toolchains used across repositories. Their scripts run project code,
+  # which auto mode and the hooks in ai/shared/hooks/inventory.yaml still screen.
+  - id: pnpm
+    decision: allow
+    description: Run pnpm without prompting.
+    rule: { claude: "Bash(pnpm:*)" }
+
+  - id: bun
+    decision: allow
+    description: Run bun (repository scripts and tests) without prompting.
+    rule: { claude: "Bash(bun:*)" }
+
+  - id: cargo
+    decision: allow
+    description: Run cargo builds and tests without prompting.
+    rule: { claude: "Bash(cargo:*)" }
+
+  - id: mise
+    decision: allow
+    description: Run mise, which pins and launches the toolchain (for example `mise exec -- bun`).
+    rule: { claude: "Bash(mise:*)" }
+
+  # Read-only shell helpers that Claude reaches for constantly.
+  - id: find
+    decision: allow
+    description: Run find to locate files.
+    rule: { claude: "Bash(find:*)" }
+
+  - id: printf
+    decision: allow
+    description: Run printf to format output.
+    rule: { claude: "Bash(printf:*)" }
+
+  - id: gh
+    decision: allow
+    description: Run the GitHub CLI. Pushes and merges are still governed by the operating manual.
+    rule: { claude: "Bash(gh:*)" }
+
+  # Tools.
+  - id: read-anything
+    decision: allow
+    description: >-
+      Read any file without prompting, including outside the working directory.
+      The env-file deny rules below still win.
+    rule: { claude: "Read(**)" }
+
+  - id: send-message
+    decision: allow
+    description: >-
+      Message subagents, teammates and other sessions. Not rendered for Claude yet: the
+      vendored SchemaStore settings schema rejects the tool name in a permission rule, and the
+      tools reference lists SendMessage as needing no permission, so the rule changes nothing.
+      Add `claude: SendMessage` once the schema accepts it.
+    rule: {}
+
+  # Secrets. `./` anchors at the session's working directory.
+  - id: env-file
+    decision: deny
+    description: Never read a project's .env file.
+    rule: { claude: "Read(./.env)" }
+
+  - id: env-variants
+    decision: deny
+    description: Never read .env.local, .env.production and the other .env.* files.
+    rule: { claude: "Read(./.env.*)" }

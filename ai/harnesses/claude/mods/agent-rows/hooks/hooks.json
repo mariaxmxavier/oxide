@@ -1,0 +1,4 @@
+{
+  "description": "Render agent rows using the workstation status line format.",
+  "modules": ["./register.mjs"]
+}

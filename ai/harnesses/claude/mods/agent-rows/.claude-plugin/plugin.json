@@ -1,0 +1,5 @@
+{
+  "name": "agent-rows",
+  "version": "1.0.0",
+  "description": "Show model, context remaining and elapsed time in agent rows."
+}
