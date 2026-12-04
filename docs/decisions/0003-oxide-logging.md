@@ -8,7 +8,7 @@ Evidence that Sill actually runs for each agent is required (Claude Code silentl
 ## Decision
 Runtime root `~/.oxide/logs` (override `--log-dir` for `oxide-shell`, `-LogDir` for PowerShell). JSON Lines, UTF-8, one object per line, append-only, no locking, write errors never change command results.
 
-Oxide-owned JSONL appenders rotate before an append when the active file is at least 5 MiB. The active file is renamed to `<name>.1`. Existing backups move up one slot, and `<name>.3` is discarded. This applies to the Rust `oxide` and `oxide-shell` writers and the PowerShell configuration writer. Concurrent writers can interleave rotation and appends. A rotation error produces a warning and the writer still attempts the append. Sill writes `shell/sill/invocations.jsonl` directly through `SILL_TRACE`. The pinned Sill writer still needs its own rotation.
+Oxide-owned JSONL appenders rotate before an append when the active file is at least 5 MiB. The active file is renamed to `<name>.1`. Existing backups move up one slot, and `<name>.3` is discarded. This applies to the Rust `oxide` and `oxide-shell` writers and the PowerShell configuration writer. Concurrent writers can interleave rotation and appends. A rotation error produces a warning and the writer still attempts the append. The pinned Sill writer applies the same threshold and retention to `shell/sill/invocations.jsonl` at invocation start. It still attempts to write the trace if rotation fails.
 
 ```
 agents/{claude,codex}/{tool-calls,errors}.jsonl
@@ -22,4 +22,4 @@ oxide/{installation,configuration,runtime}.jsonl
 - Development evidence is separate: each component keeps `log/tests.md` and `log/comparison.md` in the repository.
 
 ## Consequences
-No secrets, tokens, or environment dumps are logged; argv may contain command text, so the tree is user-private (`%USERPROFILE%` ACL). Oxide-owned appenders retain three 5 MiB backups; direct Sill trace rotation remains an upstream gap. Ambiguous outcomes are logged as such, never as success.
+No secrets, tokens, or environment dumps are logged; argv may contain command text, so the tree is user-private (`%USERPROFILE%` ACL). Rotation retains three backups per stream. A concurrent Sill invocation can trigger rotation between another invocation's start and exit records. Ambiguous outcomes are logged as such, never as success.

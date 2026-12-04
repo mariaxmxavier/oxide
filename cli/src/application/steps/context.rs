@@ -91,6 +91,21 @@ impl<'a> Context<'a> {
             .map_err(|e| e.to_string())
     }
 
+    /// During installation, only reuse a Sill build recorded for the same fork commit.
+    /// Read-only status already resolves the installed pin as its source of truth.
+    pub fn can_reuse_sill_build(&self, fork_commit: &str) -> bool {
+        self.prefer_installed_pins
+            || installed_sill_commit_matches(
+                self.ports
+                    .state
+                    .read_pins(&self.layout.pins_file())
+                    .ok()
+                    .map(|pins| pins.sill.fork_commit)
+                    .as_deref(),
+                fork_commit,
+            )
+    }
+
     /// Repository root (nearest `[workspace]` above the working directory), found once.
     ///
     /// # Errors
@@ -303,9 +318,20 @@ pub fn text<E: std::fmt::Display>(error: E) -> String {
     error.to_string()
 }
 
+fn installed_sill_commit_matches(installed: Option<&str>, fork_commit: &str) -> bool {
+    installed.is_some_and(|installed| installed.eq_ignore_ascii_case(fork_commit))
+}
+
 #[cfg(test)]
 mod tests {
-    use super::safe_component;
+    use super::{installed_sill_commit_matches, safe_component};
+
+    #[test]
+    fn a_sill_upgrade_cannot_reuse_a_build_for_an_old_or_unknown_pin() {
+        assert!(!installed_sill_commit_matches(None, "abc123"));
+        assert!(!installed_sill_commit_matches(Some("abc123"), "def456"));
+        assert!(installed_sill_commit_matches(Some("abc123"), "ABC123"));
+    }
 
     #[test]
     fn safe_component_rejects_path_and_ads_syntax() {

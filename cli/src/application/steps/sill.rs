@@ -151,7 +151,28 @@ pub fn source(cx: &Context<'_>, on_line: &mut dyn FnMut(&str)) -> Result<StepOut
         ));
     }
 
-    if !cx.ports.fs.is_dir(&dir) {
+    if cx.ports.fs.is_dir(&dir) {
+        let args = vec![
+            "cat-file".to_owned(),
+            "-e".to_owned(),
+            format!("{commit}^{{commit}}"),
+        ];
+        let (code, _) = cx.run(&git_spec(args, Some(dir.clone())), &mut |_| {})?;
+        if code != 0 {
+            let args = vec![
+                "fetch".to_owned(),
+                "--no-tags".to_owned(),
+                pins.sill.fork_url.clone(),
+                format!("refs/heads/{}", pins.sill.fork_branch),
+            ];
+            let (code, _) = cx.run(&git_spec(args, Some(dir.clone())), on_line)?;
+            if code != 0 {
+                return Err(format!(
+                    "git fetch of the pinned Sill branch exited with code {code}"
+                ));
+            }
+        }
+    } else {
         if let Some(parent) = dir.parent() {
             cx.ports.fs.create_dir_all(parent).map_err(text)?;
         }
@@ -196,6 +217,11 @@ fn head(cx: &Context<'_>, dir: &Path) -> Result<String, String> {
 pub fn build_check(cx: &Context<'_>) -> Result<StepCheck, String> {
     if let StepCheck::Missing(reason) = source_check(cx)? {
         return Ok(StepCheck::Missing(reason));
+    }
+    if !cx.can_reuse_sill_build(&cx.pins()?.sill.fork_commit) {
+        return Ok(StepCheck::Missing(
+            "Sill build has no matching installed pin".to_owned(),
+        ));
     }
     Ok(satisfied_if(
         cx.ports.fs.exists(&cx.fork_bash()),

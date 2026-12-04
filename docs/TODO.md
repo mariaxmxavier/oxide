@@ -32,6 +32,8 @@ development machine with 12 ok, 1 warning, 0 failed).
       configuration and shell verification with read-only checks. Codex configuration uses a
       dry run, helper logging is disabled, and inherited `SILL_TRACE` is suppressed for verify.
       Missing or stale checks remain planned and make `status` exit 1.
+- [x] **Oxide helper rollout.** Updated `oxide.exe` and `oxide-shell.exe` through the installer.
+      The installed `oxide status` passed all 13 checks.
 
 ## Installer (`cli/`)
 
@@ -68,9 +70,8 @@ development machine with 12 ok, 1 warning, 0 failed).
       selection remains part of the Codex live check above.
 - [x] Rotate Oxide-owned JSONL logs. [ADR 0003](decisions/0003-oxide-logging.md) records
       the retention policy and the limits for concurrent writers.
-- [ ] Adopt Sill trace rotation. Candidate commit `221c403` passes all 12 trace integration
-      tests and the locked release build. Updating the Sill pin and validating installation
-      remain open.
+- [x] Adopt Sill trace rotation. Pinned and installed fork commit `221c403`. The installed Sill
+      rotated a 5 MiB temporary trace and recorded matching start and successful exit records.
 - [ ] Codex patch: the shell detection test runs on Windows only, and rejecting `sh.exe` or zsh as
       `shell_path` has no test (new tests are optional by user decision).
 
