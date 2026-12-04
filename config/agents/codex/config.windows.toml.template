@@ -1,0 +1,4 @@
+# Fragment for ~/.codex/config.toml (ADR 0002). Requires the Oxide Codex build.
+# `oxide-shell configure codex` merges this table and keeps all other keys and comments.
+[windows]
+shell_path = "<ABSOLUTE_PATH_TO_SILL_BASH_EXE>"

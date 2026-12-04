@@ -1,0 +1,231 @@
+//! Runs contract checks through a shell and aggregates the results.
+
+use std::path::PathBuf;
+
+use crate::application::ports::configuration::{EnvironmentReader, FileStore};
+use crate::application::ports::execution::{ContractCheck, ShellRunner};
+use crate::domain::checks::{Check, Expectation, StdoutMatch};
+use crate::domain::environment::ShellPath;
+
+/// Environment variable that names the Sill trace file.
+const TRACE_VARIABLE: &str = "SILL_TRACE";
+
+/// Result status of one check.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CheckStatus {
+    /// The check observed its expected outcome.
+    Passed,
+    /// The check failed or could not run.
+    Failed,
+    /// The check did not apply in this environment (for example, no `SILL_TRACE`).
+    Skipped,
+}
+
+impl CheckStatus {
+    /// Returns the lowercase label used in reports.
+    #[must_use]
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::Passed => "passed",
+            Self::Failed => "failed",
+            Self::Skipped => "skipped",
+        }
+    }
+}
+
+/// Outcome of one named check.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CheckResult {
+    /// Check identifier.
+    pub name: String,
+    /// Pass, fail, or skip.
+    pub status: CheckStatus,
+    /// Reason for a failure or skip; empty when passed.
+    pub detail: String,
+}
+
+/// Aggregated verification result.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct VerificationReport {
+    /// Results in execution order.
+    pub results: Vec<CheckResult>,
+}
+
+impl VerificationReport {
+    /// Returns `true` when no check failed; skipped checks do not fail the report.
+    #[must_use]
+    pub fn passed(&self) -> bool {
+        self.results
+            .iter()
+            .all(|result| result.status != CheckStatus::Failed)
+    }
+}
+
+/// Runs every contract check, plus the trace check when tracing is enabled.
+pub struct VerificationService<'a> {
+    runner: &'a dyn ShellRunner,
+    contracts: Vec<Box<dyn ContractCheck + 'a>>,
+    files: &'a dyn FileStore,
+    env: &'a dyn EnvironmentReader,
+    workdir: PathBuf,
+}
+
+impl<'a> VerificationService<'a> {
+    /// Creates the service. `workdir` is the cwd for every check and must exist.
+    #[must_use]
+    pub fn new(
+        runner: &'a dyn ShellRunner,
+        contracts: Vec<Box<dyn ContractCheck + 'a>>,
+        files: &'a dyn FileStore,
+        env: &'a dyn EnvironmentReader,
+        workdir: PathBuf,
+    ) -> Self {
+        Self {
+            runner,
+            contracts,
+            files,
+            env,
+            workdir,
+        }
+    }
+
+    /// Runs all checks against `shell`.
+    #[must_use]
+    pub fn verify(&self, shell: &ShellPath) -> VerificationReport {
+        let mut results: Vec<CheckResult> = self
+            .contracts
+            .iter()
+            .flat_map(|contract| contract.checks())
+            .map(|check| self.run_check(shell, &check))
+            .collect();
+        results.push(self.trace_check(shell));
+        VerificationReport { results }
+    }
+
+    fn run_check(&self, shell: &ShellPath, check: &Check) -> CheckResult {
+        let request = check.request(&self.workdir);
+        let (status, detail) = match self.runner.run(shell, &request) {
+            Err(error) => (CheckStatus::Failed, error.to_string()),
+            Ok(output) => match check.expectation.mismatch(&output) {
+                None => (CheckStatus::Passed, String::new()),
+                Some(reason) => (CheckStatus::Failed, reason),
+            },
+        };
+        CheckResult {
+            name: check.name.to_owned(),
+            status,
+            detail,
+        }
+    }
+
+    /// Confirms that a probe run appends a start and an exit record with the
+    /// same pid to the `SILL_TRACE` file.
+    ///
+    /// The start record is recognised by the probe marker in its `argv`, so
+    /// records written concurrently by other shells do not affect the result.
+    fn trace_check(&self, shell: &ShellPath) -> CheckResult {
+        let name = "trace-start-exit".to_owned();
+        let Some(trace) = self
+            .env
+            .get(TRACE_VARIABLE)
+            .filter(|value| !value.is_empty())
+        else {
+            return CheckResult {
+                name,
+                status: CheckStatus::Skipped,
+                detail: format!("{TRACE_VARIABLE} not set"),
+            };
+        };
+        let path = PathBuf::from(trace);
+        let before = match self.files.read(&path) {
+            Ok(content) => content.unwrap_or_default(),
+            Err(error) => return failed(name, &format!("cannot read trace: {error}")),
+        };
+        let probe = Check {
+            name: "trace-probe",
+            argv: vec!["-c".to_owned(), format!("echo {TRACE_PROBE_MARKER}")],
+            env: Vec::new(),
+            stdin: Vec::new(),
+            expectation: Expectation {
+                exit_code: 0,
+                stdout: StdoutMatch::Any,
+            },
+        };
+        let probe_result = self.run_check(shell, &probe);
+        if probe_result.status != CheckStatus::Passed {
+            return failed(name, &probe_result.detail);
+        }
+        let after = match self.files.read(&path) {
+            Ok(content) => content.unwrap_or_default(),
+            Err(error) => return failed(name, &format!("cannot read trace: {error}")),
+        };
+        let appended = after.strip_prefix(before.as_str()).unwrap_or(&after);
+        match probe_trace_mismatch(appended) {
+            None => CheckResult {
+                name,
+                status: CheckStatus::Passed,
+                detail: String::new(),
+            },
+            Some(reason) => failed(name, &reason),
+        }
+    }
+}
+
+/// Text placed in the trace probe's argv so its start record can be identified.
+const TRACE_PROBE_MARKER: &str = "oxide-trace-probe";
+
+/// Returns `None` when `appended` holds the probe's start record and an exit
+/// record with the same pid and `exit_code` 0, otherwise the reason.
+fn probe_trace_mismatch(appended: &str) -> Option<String> {
+    let Some(pid) = appended
+        .lines()
+        .filter(|line| is_event(line, "start") && line.contains(TRACE_PROBE_MARKER))
+        .find_map(|line| integer_field(line, "pid"))
+    else {
+        return Some("no start record for the probe appended to the trace file".to_owned());
+    };
+    let exit = appended
+        .lines()
+        .filter(|line| is_event(line, "exit"))
+        .find(|line| integer_field(line, "pid") == Some(pid));
+    match exit.map(|line| integer_field(line, "exit_code")) {
+        None => Some(format!("no exit record for probe pid {pid}")),
+        Some(Some(0)) => None,
+        Some(code) => Some(format!(
+            "exit record for probe pid {pid} has exit_code {code:?}, expected 0"
+        )),
+    }
+}
+
+/// Returns `true` when the JSON line carries `"event":"<event>"`.
+fn is_event(line: &str, event: &str) -> bool {
+    line.contains(&format!("\"event\":\"{event}\""))
+}
+
+/// Reads an integer field `"<field>":N` from one flat JSON line without a JSON parser.
+///
+/// Field names are matched with their quotes, so `"pid"` never matches inside
+/// another key. Returns `None` when the field is absent or not an integer.
+fn integer_field(line: &str, field: &str) -> Option<i64> {
+    let key = format!("\"{field}\":");
+    let rest = line[line.find(&key)? + key.len()..].trim_start();
+    let end = rest
+        .char_indices()
+        .find(|&(index, character)| {
+            !(character.is_ascii_digit() || (index == 0 && character == '-'))
+        })
+        .map_or(rest.len(), |(index, _)| index);
+    rest[..end].parse().ok()
+}
+
+fn failed(name: String, detail: &str) -> CheckResult {
+    CheckResult {
+        name,
+        status: CheckStatus::Failed,
+        detail: detail.to_owned(),
+    }
+}
+
+#[cfg(test)]
+#[path = "../../../tests/application/services/verification/mod.rs"]
+mod tests;

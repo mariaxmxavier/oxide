@@ -1,0 +1,35 @@
+# Pinned runtime dependency: Sill (native Windows Bash, Rust).
+# Read by bootstrap/windows/installation/Install-Oxide.ps1 (subset parser:
+# [section] headers and key = "value" lines only; keep this format).
+# Upstream provides the release zip; the Oxide fork bash.exe overlays the zip's
+# bash.exe and sh.exe (ADR 0001 explains the missing upstream license).
+
+name = "sill"
+
+[upstream]
+url = "https://github.com/lemonadesaltbagel/sill"
+tag = "v0.6.4"
+commit = "1a55a15d83027b9bd5dd9aafacf22f9c07696f0e"
+
+[fork]
+url = "https://github.com/mariaxmxavier/sill"
+remote = "origin"
+upstream_remote = "upstream"
+branch = "oxide/main"
+commit = "d356768574763a674067c625648c43926344c187"
+
+[release]
+asset = "sill-windows-x64.zip"
+url = "https://github.com/lemonadesaltbagel/sill/releases/download/v0.6.4/sill-windows-x64.zip"
+sha256 = "450bae8dd6ce4eb12cc9beea0a4cdd830d6457775b047cd0281a497e3448be19"
+version = "0.6.4"
+# Path of the shell inside the extracted zip (relative to the extraction root).
+shell_dir = "sill"
+
+[license]
+status = "absent-upstream"
+decision = "docs/decisions/0001-sill-fork-and-license.md"
+
+[build]
+command = "cargo build --release --locked"
+output = "target/release/bash.exe"

@@ -225,3 +225,6 @@ __marimo__/
 # Folders 
 ai/*
 /ai/*
+
+# Local Claude Code workflow scripts (contain machine paths)
+.claude/workflows/

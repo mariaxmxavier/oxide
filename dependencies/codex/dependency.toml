@@ -1,0 +1,32 @@
+# Pinned dependency: Codex CLI with the Oxide [windows] shell_path patch.
+# Read by bootstrap/windows/configuration/Set-OxideAgentConfiguration.ps1.
+# Subset format: [section] headers and key = "value" lines only.
+
+name = "codex"
+
+[upstream]
+url = "https://github.com/openai/codex"
+tag = "rust-v0.173.0"
+commit = "fcff6f6317b59220fa4a928b10c8f75cc706960d"
+
+[fork]
+# GitHub fork of openai/codex owned by the Oxide maintainer. The local checkout uses it
+# as remote "origin" and openai/codex as remote "upstream".
+url = "https://github.com/mariaxmxavier/codex"
+remote = "origin"
+upstream_remote = "upstream"
+branch = "oxide/sill-shell"
+# The patch branch is local only (ADR 0002): it is not pushed to the fork.
+publish = "local-only"
+commit = "ce03607a0e59761eedcdeeaea8a2967cdc423d39"
+
+[license]
+status = "Apache-2.0"
+decision = "docs/decisions/0002-codex-windows-shell-path.md"
+
+[codex]
+# Version policy (ADR 0002, 2026-12-04): always the latest Codex release. A mismatch
+# between the installed version and patch_base only warns ("review needed"); it never
+# blocks. The patch is rebased per release tag.
+policy = "latest"
+patch_base = "rust-v0.173.0"

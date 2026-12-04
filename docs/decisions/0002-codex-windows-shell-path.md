@@ -1,0 +1,21 @@
+# 0002: Codex `[windows] shell_path` local patch
+
+Status: accepted, 2026-12-04
+
+## Context
+Codex 0.173.0 hardwires PowerShell as the Windows default session shell (`shell-command/src/shell_detect.rs:359-382`); `user_shell_override` is not reachable from config. PATH ordering is neither sufficient nor safe: no default change, WSL `bash.exe` precedes, and an unresolved `bash` silently becomes `cmd.exe`. Upstream issue openai/codex#16579 proposes `[windows] shell_path` (open, no PR); upstream accepts no external PRs. See `docs/integrations/codex/research.md`.
+
+## Decision
+Carry a small local patch series on branch `oxide/sill-shell` over tag `rust-v0.173.0` (`fcff6f63`, matches the installed version): new `WindowsToml.shell_path: Option<PathBuf>`, validated at config load (absolute, existing file, detected as bash, else explicit error, never a fallback), applied at `session.rs` below `user_shell_override`, gating PowerShell-specific tool guidance on shell type, Windows snapshot guard, regenerated config schema, tests. Unset keeps behavior unchanged. The field name matches #16579 for future compatibility.
+
+## Alternatives rejected
+PATH-only (model-dependent, silent `cmd.exe` fallback); per-call `shell` argument only; wrapper script named `powershell.exe` (breaks approvals identity); waiting for upstream.
+
+## Consequences
+Oxide owns rebasing the series on new tags (674 commits drift at time of writing); upgrades follow the pinned-candidate process. `oxide-shell configure codex` writes the key via toml_edit with a backup. Sandbox (restricted token/MXC) compatibility of Sill remains to be validated. Approval prefix rules key on exact `shell_path` equality, which the configured path satisfies.
+
+## Version policy (2026-12-04)
+
+- Oxide always uses the latest Codex release. `dependencies/codex/dependency.toml` records `policy = "latest"`.
+- `patch_base` names the release tag the patch series is built on (`rust-v0.173.0`). An installed Codex version that differs from `patch_base` makes `Set-OxideAgentConfiguration.ps1` print a warning ("review needed"). It never blocks the run.
+- The patch series is rebased per release tag. A rebased candidate becomes the new `patch_base` only after its checks pass.
