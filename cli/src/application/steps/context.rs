@@ -23,6 +23,8 @@ pub struct Context<'a> {
     pub layout: Layout,
     pins: OnceCell<Pins>,
     repo_root: OnceCell<PathBuf>,
+    /// Prefer the installation's recorded pins, used by uninstall outside a checkout.
+    prefer_installed_pins: bool,
 }
 
 impl<'a> Context<'a> {
@@ -30,7 +32,11 @@ impl<'a> Context<'a> {
     ///
     /// # Errors
     /// Returns a message naming the missing variable or flag.
-    pub fn new(ports: &'a Ports<'a>, options: &'a Options) -> Result<Self, String> {
+    pub fn new(
+        ports: &'a Ports<'a>,
+        options: &'a Options,
+        prefer_installed_pins: bool,
+    ) -> Result<Self, String> {
         let home = match &options.home {
             Some(home) => home.clone(),
             None => env_dir(ports, "USERPROFILE", "--home")?,
@@ -48,6 +54,7 @@ impl<'a> Context<'a> {
             },
             pins: OnceCell::new(),
             repo_root: OnceCell::new(),
+            prefer_installed_pins,
         })
     }
 
@@ -59,13 +66,29 @@ impl<'a> Context<'a> {
         if let Some(pins) = self.pins.get() {
             return Ok(pins);
         }
-        let root = self.repo_root()?;
-        let loaded = self
-            .ports
-            .manifests
-            .load_pins(root)
-            .map_err(|e| e.to_string())?;
+        let state_path = self.layout.pins_file();
+        let loaded = if self.prefer_installed_pins && self.ports.fs.exists(&state_path) {
+            self.ports
+                .state
+                .read_pins(&state_path)
+                .map_err(|e| e.to_string())?
+        } else {
+            let root = self.repo_root()?;
+            self.ports
+                .manifests
+                .load_pins(root)
+                .map_err(|e| e.to_string())?
+        };
         Ok(self.pins.get_or_init(|| loaded))
+    }
+
+    /// Persists the manifest pins for later uninstall runs.
+    pub fn persist_pins(&self) -> Result<(), String> {
+        let pins = self.pins()?;
+        self.ports
+            .state
+            .write_pins(&self.layout.pins_file(), pins)
+            .map_err(|e| e.to_string())
     }
 
     /// Repository root (nearest `[workspace]` above the working directory), found once.
@@ -98,7 +121,11 @@ impl<'a> Context<'a> {
     /// # Errors
     /// Returns the pin error when the manifests cannot be read.
     pub fn sill_version_dir(&self) -> Result<PathBuf, String> {
-        Ok(self.layout.sill_version_dir(&self.pins()?.sill.version))
+        let version = &self.pins()?.sill.version;
+        if !safe_component(version) {
+            return Err("Sill pin version is not a safe directory name".to_owned());
+        }
+        Ok(self.layout.sill_version_dir(version))
     }
 
     /// Directory of the extracted shell inside the version directory (`[release] shell_dir`).
@@ -106,7 +133,23 @@ impl<'a> Context<'a> {
     /// # Errors
     /// Returns the pin error when the manifests cannot be read.
     pub fn sill_shell_dir(&self) -> Result<PathBuf, String> {
-        Ok(self.sill_version_dir()?.join(&self.pins()?.sill.shell_dir))
+        let shell_dir = &self.pins()?.sill.shell_dir;
+        if !safe_component(shell_dir) {
+            return Err("Sill pin shell_dir is not a safe directory name".to_owned());
+        }
+        Ok(self.sill_version_dir()?.join(shell_dir))
+    }
+
+    /// Archive path under the pinned Sill version directory.
+    ///
+    /// # Errors
+    /// Returns the pin error when the archive name is unsafe.
+    pub fn sill_asset_path(&self) -> Result<PathBuf, String> {
+        let asset = &self.pins()?.sill.asset;
+        if !safe_component(asset) {
+            return Err("Sill pin asset is not a safe file name".to_owned());
+        }
+        Ok(self.sill_version_dir()?.join(asset))
     }
 
     /// Installed `bash.exe` under the Sill shell directory.
@@ -185,6 +228,16 @@ impl<'a> Context<'a> {
     }
 }
 
+/// Accepts a single conservative directory component, excluding Windows drive/ADS syntax.
+fn safe_component(value: &str) -> bool {
+    !value.is_empty()
+        && value != "."
+        && value != ".."
+        && value
+            .chars()
+            .all(|ch| ch.is_ascii_alphanumeric() || matches!(ch, '.' | '-' | '_'))
+}
+
 /// Reads an environment variable that must name a directory.
 fn env_dir(ports: &Ports<'_>, var: &str, flag: &str) -> Result<PathBuf, String> {
     ports
@@ -248,4 +301,29 @@ pub fn is_locked(text: &str) -> bool {
 #[must_use]
 pub fn text<E: std::fmt::Display>(error: E) -> String {
     error.to_string()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::safe_component;
+
+    #[test]
+    fn safe_component_rejects_path_and_ads_syntax() {
+        for value in [
+            "",
+            ".",
+            "..",
+            "../outside",
+            r"..\outside",
+            "C:outside",
+            "a:b",
+        ] {
+            assert!(
+                !safe_component(value),
+                "accepted unsafe component {value:?}"
+            );
+        }
+        assert!(safe_component("0.6.4"));
+        assert!(safe_component("sill-windows-x64.zip"));
+    }
 }

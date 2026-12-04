@@ -235,6 +235,50 @@ fn default_log_dir_is_oxide_logs_under_the_user_profile() {
 }
 
 #[test]
+fn rotates_oversized_log_before_appending_new_record() {
+    let sandbox = Sandbox::new("log-rotation");
+    let logs = sandbox.path("logs");
+    let directory = logs.join("oxide");
+    fs::create_dir_all(&directory).unwrap_or_else(|error| unreachable!("{error}"));
+    let active = directory.join("installation.jsonl");
+    let old = vec![b'x'; 5 * 1024 * 1024];
+    fs::write(&active, &old).unwrap_or_else(|error| unreachable!("{error}"));
+
+    let run = sandbox.run(&["discover", "--log-dir", &text(&logs)]);
+
+    assert_eq!(run.code, Some(1));
+    assert_eq!(
+        fs::read(active.with_extension("jsonl.1")).unwrap_or_default(),
+        old
+    );
+    let records = log_records(&logs, "installation.jsonl");
+    assert_eq!(records.len(), 1);
+    assert_eq!(records[0]["command"], "discover");
+}
+
+#[test]
+fn rotation_failure_still_appends_to_writable_active_log() {
+    let sandbox = Sandbox::new("log-rotation-failure");
+    let logs = sandbox.path("logs");
+    let directory = logs.join("oxide");
+    fs::create_dir_all(&directory).unwrap_or_else(|error| unreachable!("{error}"));
+    let active = directory.join("installation.jsonl");
+    fs::write(&active, vec![b'x'; 5 * 1024 * 1024]).unwrap_or_else(|error| unreachable!("{error}"));
+    fs::write(directory.join("installation.jsonl.2"), b"older")
+        .unwrap_or_else(|error| unreachable!("{error}"));
+    fs::create_dir(directory.join("installation.jsonl.3"))
+        .unwrap_or_else(|error| unreachable!("{error}"));
+
+    let run = sandbox.run(&["discover", "--log-dir", &text(&logs)]);
+
+    assert_eq!(run.code, Some(1));
+    assert!(run.stderr.contains("cannot write log"), "{}", run.stderr);
+    let contents = fs::read_to_string(active).unwrap_or_default();
+    assert!(contents.ends_with('\n'));
+    assert!(contents.contains("\"command\":\"discover\""));
+}
+
+#[test]
 fn codex_home_defaults_to_codex_home_variable_then_profile() {
     let sandbox = Sandbox::new("codex-home-default");
     let shell = sandbox.stub_shell();
@@ -340,4 +384,26 @@ fn log_write_failure_does_not_change_the_result() {
     assert_eq!(run.code, Some(0), "{}", run.stderr);
     assert_eq!(run.json["ok"], true);
     assert!(run.stderr.contains("cannot write log"), "{}", run.stderr);
+}
+
+#[test]
+fn no_log_skips_the_configuration_log_write() {
+    let sandbox = Sandbox::new("no-log");
+    let shell = sandbox.stub_shell();
+    let logs = sandbox.path("logs");
+    let run = sandbox.run(&[
+        "configure",
+        "codex",
+        "--shell",
+        &text(&shell),
+        "--codex-home",
+        &text(&sandbox.path("codex")),
+        "--dry-run",
+        "--no-log",
+        "--log-dir",
+        &text(&logs),
+    ]);
+    assert_eq!(run.code, Some(0), "{}", run.stderr);
+    assert_eq!(run.json["dry_run"], true);
+    assert!(!logs.exists());
 }

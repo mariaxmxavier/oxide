@@ -14,30 +14,34 @@ development machine with 12 ok, 1 warning, 0 failed).
 
 ## Next
 
-- [ ] **Patched Codex build.** Build and install Codex from the fork branch
-      `oxide/sill-shell-0.174.0` (release build of `codex-cli`). Until then the installed Codex
-      ignores `[windows] shell_path` and keeps PowerShell.
-- [ ] **Update Codex to 0.174.0** (or the newest release) so `configure codex` stops warning
-      "review needed".
-- [ ] **Live check, Claude Code.** New session: `claude --debug` shows no Git Bash fallback, and
-      `~/.oxide/logs/shell/sill/invocations.jsonl` gets the `-c -l` snapshot and the `eval`
-      wrapper records.
-- [ ] **Live check, Codex.** With the patched build, a session reports `<shell>bash</shell>` and
-      Sill appears in the process tree and in `invocations.jsonl`.
-- [ ] **`oxide status` exit code.** The validation steps (manifests, validate Claude shell,
-      configure Codex, verify) always show `planned: missing`, so `status` exits 1 on a healthy
-      install. Run their read-only checks in `status` and report `ok`.
+- [x] **Patched Codex build.** Built `codex-cli` 0.174.0 from fork commit `149d7406` and confirmed
+      the release build with `--locked` after refreshing workspace version metadata in the
+      candidate lockfile. Activated the verified executable in `~/.oxide/bin`. A fresh launcher
+      resolves to that binary and reports `<shell>bash</shell>` with the existing configuration.
+- [x] **Align Codex with 0.174.0.** The pinned fork commit descends from `rust-v0.174.0`, and
+      the active patched CLI reports 0.174.0.
+- [x] **Live check, Claude Code.** A fresh process using the configured user environment
+      values launched Sill without a Git Bash fallback. The `-c -l` snapshot and `eval` wrapper
+      both exited 0 in the Sill trace. The Claude turn subsequently hit the account rate limit.
+- [x] **Live check, Codex.** In a temporary `CODEX_HOME`, `debug prompt-input` reports
+      `<shell>bash</shell>`. A loopback-only mock Responses session ran a benign `printf` through
+      Sill `bash.exe -lc`; Sill exited 0, appeared under the candidate `codex.exe` in the process
+      tree, and wrote the invocation trace. MXC was selected and the command exited 0. The smoke
+      used a candidate built in an isolated target before activation.
+- [x] **`oxide status` exit code.** `status` now validates the manifests, Claude shell, Codex
+      configuration and shell verification with read-only checks. Codex configuration uses a
+      dry run, helper logging is disabled, and inherited `SILL_TRACE` is suppressed for verify.
+      Missing or stale checks remain planned and make `status` exit 1.
 
 ## Installer (`cli/`)
 
-- [ ] `oxide uninstall` reads the manifests from the repo checkout; store the pins it needs at
-      install time (`%LOCALAPPDATA%/Oxide`) so it runs from anywhere.
-- [ ] `oxide uninstall` cannot delete the running `oxide.exe`; schedule removal of
-      `~/.oxide/bin` after exit or document the manual step in the summary.
-- [ ] `configure codex` treats "version differs from patch base" as the only unsupported signal;
-      add a capability probe for `[windows] shell_path`.
-- [ ] Add `.gitattributes` (`* text=auto eol=lf`, `*.ps1 eol=crlf` if wanted) to stop the
-      CRLF warnings from Windows editors.
+- [x] Save dependency pins to `%LOCALAPPDATA%/Oxide/pins.json` after install so uninstall can
+      run outside the repository checkout. Validate the saved state before uninstall changes anything.
+- [x] `oxide uninstall` cannot delete the running `oxide.exe`; document the manual step in the
+      summary.
+- [x] `configure codex` probes `[windows] shell_path` behavior directly; version difference alone
+      no longer classifies the installed Codex as unsupported.
+- [x] Add `.gitattributes` to normalize text files to LF, including PowerShell scripts.
 
 ## Forks and upstream
 
@@ -51,15 +55,22 @@ development machine with 12 ok, 1 warning, 0 failed).
 - [ ] **Sill license.** Follow https://github.com/lemonadesaltbagel/sill/issues/3. On a grant,
       record it in ADR 0001 and `dependencies/sill/dependency.toml` (`[license] status`). If it
       is refused: fallback from ADR 0001 (rebuild from brush, MIT, without Sill's adapter code).
-- [ ] Never push or open PRs to `openai/codex` or `lemonadesaltbagel/sill`; the local `upstream`
-      remotes have push disabled.
-- [ ] Local Codex clone: run `git fsck` (missing blobs were seen during the 0.174.0 cherry-pick)
-      and re-fetch if needed.
+- [x] Verify that the local Codex and Sill `upstream` remotes disable pushes. Never push or open
+      PRs to `openai/codex` or `lemonadesaltbagel/sill`.
+- [ ] Repair the non-pinned history of the local Codex clone. `git fsck --full --no-reflogs`
+      reported broken links, and an all-ref scan reported 89,330 missing objects. A separate scan
+      found zero missing objects reachable from the pinned patch commit.
 
 ## Risks still open
 
-- [ ] Sill under the Codex sandbox (restricted token / MXC) is not validated.
-- [ ] No log rotation for `~/.oxide/logs` (ADR 0003 gap).
+- [x] Verify Sill under both Codex Windows sandboxes. Direct Sill `-lc` smoke tests passed
+      under restricted-token and MXC sandboxing in stock Codex 0.174.0. Patched session shell
+      selection remains part of the Codex live check above.
+- [x] Rotate Oxide-owned JSONL logs. [ADR 0003](decisions/0003-oxide-logging.md) records
+      the retention policy and the limits for concurrent writers.
+- [ ] Adopt the Sill trace-rotation candidate. The isolated `oxide/log-rotation-candidate`
+      branch worktree passes the 12 trace integration tests. The installed Sill pin still needs
+      a reviewed revision and release validation.
 - [ ] Codex patch: the shell detection test runs on Windows only, and rejecting `sh.exe` or zsh as
       `shell_path` has no test (new tests are optional by user decision).
 

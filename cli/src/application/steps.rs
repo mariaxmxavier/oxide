@@ -20,7 +20,10 @@ pub use context::Context;
 #[must_use]
 pub fn check(cx: &Context<'_>, id: StepId) -> StepCheck {
     let result = match id {
-        StepId::Manifests => Ok(StepCheck::Missing("pins are read on every run".to_owned())),
+        StepId::Manifests => Ok(match cx.pins() {
+            Ok(_) => StepCheck::Satisfied,
+            Err(reason) => StepCheck::Missing(reason),
+        }),
         StepId::SillDownload => sill::download_check(cx),
         StepId::SillExtract => sill::extract_check(cx),
         StepId::SillSource => sill::source_check(cx),
@@ -29,9 +32,9 @@ pub fn check(cx: &Context<'_>, id: StepId) -> StepCheck {
         StepId::OxideBinaries => Ok(oxide::binaries_check(cx)),
         StepId::ShimLinks => oxide::shims_check(cx),
         StepId::LogLayout => Ok(oxide::logs_check(cx)),
-        StepId::ConfigureClaude | StepId::ConfigureCodex | StepId::Verify => Ok(
-            StepCheck::Missing("validation runs on every install".to_owned()),
-        ),
+        StepId::ConfigureClaude => Ok(agents::check_claude(cx)),
+        StepId::ConfigureCodex => Ok(agents::check_codex(cx)),
+        StepId::Verify => Ok(agents::check_verify(cx)),
         StepId::UserEnv => env::user_env_check(cx),
         StepId::UninstallEnv => env::uninstall_env_check(cx),
         StepId::UninstallShims => Ok(uninstall::shims_check(cx)),

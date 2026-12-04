@@ -8,7 +8,7 @@ use std::io::{self, IsTerminal, Write};
 
 use crate::application::ports::reporter::{Header, Reporter};
 use crate::domain::outcome::{RunSummary, StepOutcome};
-use crate::domain::step::StepLabel;
+use crate::domain::step::{StepId, StepLabel};
 
 /// Indent used for child output lines, before the `|` marker.
 const CHILD_INDENT: &str = "      ";
@@ -175,10 +175,18 @@ impl Reporter for TerminalReporter {
         );
         Self::line(&self.paint(BOLD, &format!("Done: {counts}.")));
         if let Some((label, message)) = &summary.failure {
+            let command = if matches!(
+                label.id,
+                StepId::UninstallEnv | StepId::UninstallShims | StepId::UninstallSill
+            ) {
+                "oxide uninstall --verbose"
+            } else {
+                "oxide install --verbose"
+            };
             Self::line(&self.paint(
                 RED,
                 &format!(
-                    "Stopped at step {} ({}): {message}. Fix the cause and rerun oxide install --verbose; completed steps are skipped.",
+                    "Stopped at step {} ({}): {message}. Fix the cause and rerun {command}; completed steps are skipped.",
                     label.number,
                     label.id.name()
                 ),

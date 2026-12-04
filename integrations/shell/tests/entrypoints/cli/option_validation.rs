@@ -1,4 +1,5 @@
 use super::fixtures::*;
+use crate::entrypoints::cli::Invocation;
 
 #[test]
 fn shell_is_required_except_for_discover() {
@@ -55,5 +56,24 @@ fn rejects_duplicates_and_missing_values() {
     assert_eq!(
         message(&["configure", "claude", "--shell", "a", "--dry-run=yes"]),
         "--dry-run takes no value"
+    );
+}
+
+#[test]
+fn parses_no_log_for_status_safe_commands() {
+    let Ok(invocation) = parsed(&["verify", "--shell", "bash.exe", "--no-log"]) else {
+        unreachable!("expected valid command")
+    };
+    let Invocation::Command(_, options) = invocation else {
+        unreachable!("expected a command")
+    };
+    assert!(options.no_log);
+}
+
+#[test]
+fn rejects_repeated_no_log_flag() {
+    assert_eq!(
+        message(&["verify", "--shell", "bash.exe", "--no-log", "--no-log"]),
+        "--no-log given more than once"
     );
 }

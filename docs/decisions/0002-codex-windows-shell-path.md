@@ -12,12 +12,12 @@ Carry a small local patch series on branch `oxide/sill-shell` over tag `rust-v0.
 PATH-only (model-dependent, silent `cmd.exe` fallback); per-call `shell` argument only; wrapper script named `powershell.exe` (breaks approvals identity); waiting for upstream.
 
 ## Consequences
-Oxide owns rebasing the series on new tags (674 commits drift at time of writing); upgrades follow the pinned-candidate process. `oxide-shell configure codex` writes the key via toml_edit with a backup. Sandbox (restricted token/MXC) compatibility of Sill remains to be validated. Approval prefix rules key on exact `shell_path` equality, which the configured path satisfies.
+Oxide owns rebasing the series on new tags (674 commits drift at time of writing); upgrades follow the pinned-candidate process. `oxide-shell configure codex` writes the key via toml_edit with a backup. Stock Codex 0.174.0 passed direct Sill smoke checks in restricted-token and MXC modes; selecting the patched session shell remains pending. Approval prefix rules key on exact `shell_path` equality, which the configured path satisfies.
 
 ## Version policy (2026-12-04)
 
 - Oxide always uses the latest Codex release. `dependencies/codex/dependency.toml` records `policy = "latest"`.
-- `patch_base` names the release tag the patch series is built on (`rust-v0.173.0`). An installed Codex version that differs from `patch_base` makes `Set-OxideAgentConfiguration.ps1` print a warning ("review needed"). It never blocks the run.
+- `patch_base` names the release tag the patch series is built on (`rust-v0.174.0`). `configure codex` probes the installed CLI by loading an isolated config with a deliberately missing bash path. The expected `windows.shell_path` validation error confirms support; a successful config load means the key was ignored; an explicit unknown-key error also confirms lack of support. Unrelated failures are inconclusive. The probe makes no provider calls and removes its temporary Codex home. Dry runs skip the executable probe. Configuration continues with a warning for unsupported or inconclusive results. A version difference alone does not indicate whether this local patch is present.
 - The patch series is rebased per release tag. A rebased candidate becomes the new `patch_base` only after its checks pass.
 
 ## Update 2026-12-04: fork location

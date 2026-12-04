@@ -15,6 +15,7 @@ fn shell_path_of(document: &str) -> Option<String> {
     parsed["windows"]["shell_path"].as_str().map(str::to_owned)
 }
 mod applying_and_backups;
+mod capability;
 mod fixtures;
 mod merge;
 mod planning;

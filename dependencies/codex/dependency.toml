@@ -6,8 +6,8 @@ name = "codex"
 
 [upstream]
 url = "https://github.com/openai/codex"
-tag = "rust-v0.173.0"
-commit = "fcff6f6317b59220fa4a928b10c8f75cc706960d"
+tag = "rust-v0.174.0"
+commit = "2d42293d1d32079068f1e4ed8aa70fdbf146ec01"
 
 [fork]
 # GitHub fork of openai/codex owned by the Oxide maintainer. The local checkout uses it
@@ -25,8 +25,8 @@ status = "Apache-2.0"
 decision = "docs/decisions/0002-codex-windows-shell-path.md"
 
 [codex]
-# Version policy (ADR 0002, 2026-12-04): always the latest Codex release. A mismatch
-# between the installed version and patch_base only warns ("review needed"); it never
-# blocks. The patch is rebased per release tag.
+# Version policy (ADR 0002, 2026-12-04): always the latest Codex release. `configure codex`
+# probes actual `[windows] shell_path` behavior; an installed version difference alone is
+# not evidence that the setting is unsupported. The patch is rebased per release tag.
 policy = "latest"
 patch_base = "rust-v0.174.0"

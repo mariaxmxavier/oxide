@@ -83,7 +83,6 @@ if (-not $DependencyFile) { $DependencyFile = Join-Path $repoRoot 'dependencies\
 if (-not $CodexHome) { $CodexHome = Join-Path $HomeDir '.codex' }
 if (-not $LogDir) { $LogDir = Join-Path $HomeDir '.oxide\logs' }
 if (-not $OxideShell) { $OxideShell = Join-Path $repoRoot 'target\release\oxide-shell.exe' }
-$codexDependencyFile = Join-Path $repoRoot 'dependencies\codex\dependency.toml'
 
 function Read-DependencyFile {
     <#
@@ -161,6 +160,12 @@ function Write-OxideRecord {
     try {
         $dir = Join-Path $LogDir 'oxide'
         New-Item -ItemType Directory -Force -Path $dir | Out-Null
+        $path = Join-Path $dir 'configuration.jsonl'
+        try {
+            Rotate-OxideLog -Path $path
+        } catch {
+            Write-Warning "Could not rotate configuration log: $($_.Exception.Message)"
+        }
         $record = [ordered]@{
             ts        = [DateTime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ss.fffZ')
             component = 'configuration'
@@ -168,10 +173,29 @@ function Write-OxideRecord {
             outcome   = $Outcome
             detail    = $Detail
         }
-        Add-Content -LiteralPath (Join-Path $dir 'configuration.jsonl') -Value ($record | ConvertTo-Json -Compress) -Encoding UTF8
+        Add-Content -LiteralPath $path -Value ($record | ConvertTo-Json -Compress) -Encoding UTF8
     } catch {
         Write-Warning "Could not write configuration log: $($_.Exception.Message)"
     }
+}
+
+function Rotate-OxideLog {
+    <#
+    .SYNOPSIS
+    Rotates an Oxide JSONL file at 5 MiB, retaining three numbered backups.
+    #>
+    param([Parameter(Mandatory = $true)][string] $Path)
+
+    if (-not [IO.File]::Exists($Path) -or (Get-Item -LiteralPath $Path).Length -lt 5MB) { return }
+    $oldest = "$Path.3"
+    if ([IO.File]::Exists($oldest)) { Remove-Item -LiteralPath $oldest -Force }
+    for ($index = 2; $index -ge 1; $index--) {
+        $source = "$Path.$index"
+        if ([IO.File]::Exists($source)) {
+            Move-Item -LiteralPath $source -Destination "$Path.$($index + 1)" -Force
+        }
+    }
+    Move-Item -LiteralPath $Path -Destination "$Path.1" -Force
 }
 
 function Invoke-OxideShell {
@@ -314,53 +338,6 @@ function Write-OxideShellWarnings {
     }
 }
 
-function Test-CodexVersionPolicy {
-    <#
-    .SYNOPSIS
-    Compares the installed Codex version with the patch base and warns on a mismatch.
-
-    .DESCRIPTION
-    Version policy (ADR 0002): always the latest Codex. A version other than patch_base
-    writes Write-Warning "review needed" and continues. Runs `codex --version` only; it
-    reads no credentials and changes nothing.
-
-    .PARAMETER Path
-    The Codex dependency.toml. Its [codex] patch_base is compared.
-
-    .OUTPUTS
-    None.
-
-    .EXAMPLE
-    PS> Test-CodexVersionPolicy -Path $codexDependencyFile
-
-    .NOTES
-    Never throws: a missing codex command or an unreadable manifest only warns.
-    #>
-    param([Parameter(Mandatory = $true)][string] $Path)
-    try {
-        $patchBase = [string](Read-DependencyFile -Path $Path)['codex']['patch_base']
-    } catch {
-        Write-Warning "review needed: could not read Codex dependency manifest: $($_.Exception.Message)"
-        return
-    }
-    $expected = $patchBase -replace '^rust-v', ''
-    $codexCommand = Get-Command codex -ErrorAction SilentlyContinue
-    if (-not $codexCommand) {
-        Write-Warning "review needed: codex is not on PATH; installed version not compared with patch base $expected."
-        Write-OxideRecord -Command 'codex-version' -Outcome 'skipped' -Detail 'codex not on PATH'
-        return
-    }
-    $line = [string](& $codexCommand.Source --version 2>&1 | Select-Object -First 1)
-    $installed = $null
-    if ($line -match '(\d+\.\d+\.\d+)') { $installed = $Matches[1] }
-    if ($installed -eq $expected) {
-        Write-OxideRecord -Command 'codex-version' -Outcome 'ok' -Detail "matches patch base $expected"
-        return
-    }
-    Write-Warning "review needed: installed Codex '$installed' differs from patch base '$expected' (policy: latest). Continuing; Oxide does not block on this."
-    Write-OxideRecord -Command 'codex-version' -Outcome 'skipped' -Detail "review needed: $installed differs from $expected"
-}
-
 # ---- main ----------------------------------------------------------------
 
 $dep = Read-DependencyFile -Path $DependencyFile
@@ -390,8 +367,6 @@ if ($Uninstall) {
 if (-not $WhatIfPreference -and -not (Test-Path -LiteralPath $ShellPath)) {
     throw "Sill bash.exe not found at $ShellPath. Run Install-Oxide.ps1 first."
 }
-
-if ($Agent -in @('codex', 'both')) { Test-CodexVersionPolicy -Path $codexDependencyFile }
 
 if ($Agent -in @('claude', 'both')) {
     $claude = Invoke-OxideShell -Arguments @('configure', 'claude', '--shell', $ShellPath) -Description 'Claude Code' -AlwaysDryRun

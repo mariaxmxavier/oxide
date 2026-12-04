@@ -5,7 +5,7 @@ use std::path::Path;
 use thiserror::Error;
 
 use crate::domain::env::PriorValue;
-use crate::domain::pins::OverlayRecord;
+use crate::domain::pins::{OverlayRecord, Pins};
 
 /// A state record could not be read or written.
 #[derive(Debug, Error)]
@@ -14,6 +14,11 @@ pub struct StateError(pub String);
 
 /// Persists backups and overlay markers.
 pub trait StateStore {
+    /// Writes the dependency pins used by the installation.
+    fn write_pins(&self, path: &Path, pins: &Pins) -> Result<(), StateError>;
+    /// Reads dependency pins saved by an earlier installation. Missing or malformed records
+    /// are errors so callers can deliberately fall back to repository manifests.
+    fn read_pins(&self, path: &Path) -> Result<Pins, StateError>;
     /// Writes `dir/env.json` with the prior user environment values.
     ///
     /// # Errors

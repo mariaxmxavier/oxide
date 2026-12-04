@@ -19,7 +19,7 @@ use crate::application::services::configuration::ConfigurationService;
 use crate::application::services::installation::InstallationService;
 use crate::application::services::verification::{CheckStatus, VerificationService};
 use crate::domain::agents::codex_review_warnings;
-use crate::domain::commands::{Agent, CommandKind, DryRun};
+use crate::domain::commands::{CommandKind, DryRun};
 use crate::domain::environment::{EnvironmentVariable, ShellPath};
 use crate::infrastructure::agents::codex::configuration::CONFIG_FILE;
 
@@ -32,10 +32,10 @@ pub const EXIT_USAGE: i32 = 2;
 
 /// Help text printed for `--help` and after usage errors.
 pub const USAGE: &str = "usage:
-  oxide-shell discover [--log-dir <dir>]
-  oxide-shell configure codex --shell <bash.exe> [--codex-home <dir>] [--dry-run] [--log-dir <dir>]
-  oxide-shell configure claude --shell <bash.exe> [--dry-run] [--log-dir <dir>]
-  oxide-shell verify --shell <bash.exe> [--log-dir <dir>]
+  oxide-shell discover [--log-dir <dir>] [--no-log]
+  oxide-shell configure codex --shell <bash.exe> [--codex-home <dir>] [--dry-run] [--log-dir <dir>] [--no-log]
+  oxide-shell configure claude --shell <bash.exe> [--dry-run] [--log-dir <dir>] [--no-log]
+  oxide-shell verify --shell <bash.exe> [--log-dir <dir>] [--no-log]
   oxide-shell --help
 
 Each command prints one JSON object on stdout. Exit codes: 0 ok, 1 failure, 2 usage.
@@ -75,6 +75,8 @@ pub struct Options {
     pub log_dir: Option<PathBuf>,
     /// `--dry-run`.
     pub dry_run: bool,
+    /// `--no-log`.
+    pub no_log: bool,
 }
 
 /// A parsed command line.
@@ -139,10 +141,16 @@ fn usage(message: &str) -> UsageError {
 /// Flags each command accepts.
 const fn allowed_flags(kind: CommandKind) -> &'static [&'static str] {
     match kind {
-        CommandKind::Discover => &["--log-dir"],
-        CommandKind::ConfigureCodex => &["--shell", "--codex-home", "--dry-run", "--log-dir"],
-        CommandKind::ConfigureClaude => &["--shell", "--dry-run", "--log-dir"],
-        CommandKind::Verify => &["--shell", "--log-dir"],
+        CommandKind::Discover => &["--log-dir", "--no-log"],
+        CommandKind::ConfigureCodex => &[
+            "--shell",
+            "--codex-home",
+            "--dry-run",
+            "--log-dir",
+            "--no-log",
+        ],
+        CommandKind::ConfigureClaude => &["--shell", "--dry-run", "--log-dir", "--no-log"],
+        CommandKind::Verify => &["--shell", "--log-dir", "--no-log"],
     }
 }
 
@@ -168,6 +176,16 @@ fn parse_options(kind: CommandKind, rest: &[String]) -> Result<Options, UsageErr
                 return Err(usage("--dry-run given more than once"));
             }
             options.dry_run = true;
+            continue;
+        }
+        if flag == "--no-log" {
+            if inline.is_some() {
+                return Err(usage("--no-log takes no value"));
+            }
+            if options.no_log {
+                return Err(usage("--no-log given more than once"));
+            }
+            options.no_log = true;
             continue;
         }
         let value = match inline {
@@ -293,7 +311,9 @@ fn execute(kind: CommandKind, options: &Options, context: &Context<'_>) -> i32 {
     if !ok {
         eprintln!("oxide-shell: {}: {}", kind.name(), report.detail);
     }
-    write_log(kind, options, context, report.outcome, &report.detail);
+    if !options.no_log {
+        write_log(kind, options, context, report.outcome, &report.detail);
+    }
     if ok { EXIT_OK } else { EXIT_FAILURE }
 }
 
@@ -344,9 +364,11 @@ fn configure(kind: CommandKind, options: &Options, context: &Context<'_>) -> Rep
             "cannot resolve the Codex home: pass --codex-home or set USERPROFILE".to_owned(),
         );
     };
-    let warnings = codex_review_warnings(context.agents.installed_version(Agent::Codex).as_deref());
-    // Latest-Codex policy: a version other than the patch base only warns; the
-    // key is still written (an unpatched Codex ignores it).
+    let warnings = if dry_run.is_enabled() {
+        Vec::new()
+    } else {
+        context.codex.warnings()
+    };
     let previous = context
         .files
         .read(&home.join(CONFIG_FILE))

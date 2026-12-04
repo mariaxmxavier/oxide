@@ -48,6 +48,12 @@ impl Layout {
         self.local_app_data.join("Oxide").join("backups")
     }
 
+    /// `<local-app-data>/Oxide/pins.json`, the pin snapshot used by uninstall.
+    #[must_use]
+    pub fn pins_file(&self) -> PathBuf {
+        self.local_app_data.join("Oxide").join("pins.json")
+    }
+
     /// Installed `bash.exe` under a Sill version directory and `shell_dir`.
     #[must_use]
     pub fn sill_bash(version_dir: &Path, shell_dir: &str) -> PathBuf {

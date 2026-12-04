@@ -31,6 +31,7 @@ fn configure_codex_accepts_all_flags_in_any_order() {
             "C:/s/bash.exe",
             "--log-dir",
             "logs",
+            "--no-log",
         ]),
         Ok(Invocation::Command(
             CommandKind::ConfigureCodex,
@@ -39,6 +40,7 @@ fn configure_codex_accepts_all_flags_in_any_order() {
                 codex_home: Some(PathBuf::from("home")),
                 log_dir: Some(PathBuf::from("logs")),
                 dry_run: true,
+                no_log: true,
             }
         ))
     );

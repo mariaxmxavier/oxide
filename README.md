@@ -37,6 +37,7 @@ Paths are relative to `%USERPROFILE%` (`~`) and `%LOCALAPPDATA%`. Nothing is wri
 | Sill fork source and build | `%LOCALAPPDATA%\Oxide\src\sill` (or `--source`) |
 | Overwritten upstream files (kept as `*.orig`) | `%LOCALAPPDATA%\Oxide\sill\<version>\sill\` |
 | Environment backups, taken only when a value changes | `%LOCALAPPDATA%\Oxide\backups\<timestamp>\env.json` |
+| Installed dependency pins for status and uninstall | `%LOCALAPPDATA%\Oxide\pins.json` |
 | Runtime and install logs | `~/.oxide/logs` |
 | Claude Code shell and Codex `shell_path` | user environment and agent configuration (see below) |
 
@@ -90,6 +91,8 @@ Every executed step is also appended to `~/.oxide/logs/oxide/installation.jsonl`
 oxide uninstall
 ```
 
+Uninstall works from any directory once an install has saved its dependency pins. For an older installation without saved pins, run uninstall from the Oxide repository checkout.
+
 Restores `SILL_TRACE` and `CLAUDE_CODE_GIT_BASH_PATH` from the newest backup (or removes them when they were not set before), removes the `~/.oxide/bin` PATH entry, removes `sill-bash.exe` and `oxide-shell.exe`, and removes the installed Sill version folder. It keeps `%LOCALAPPDATA%\Oxide\src`, the other backups and the logs. The Codex `[windows] shell_path` is left in place; the summary says so. `oxide.exe` is still running during uninstall, so `~/.oxide/bin` may need to be removed by hand after the process exits.
 
 ### Status
@@ -102,18 +105,18 @@ Runs the read-only check for every install step and prints each result. It chang
 
 ## Day-to-day use
 
-After one install you don't run Oxide day to day. Use Claude Code and Codex as usual, in any terminal: their shell commands run in Sill's native `bash.exe`, because the install points both agents at it (`CLAUDE_CODE_GIT_BASH_PATH` for Claude Code, `[windows] shell_path` for Codex).
+After installing, use Claude Code and Codex as usual. Claude Code reads `CLAUDE_CODE_GIT_BASH_PATH` from the terminal environment. Codex uses Sill when the selected Codex binary supports `[windows] shell_path`.
 
 | When | What to run |
 |---|---|
 | Check that everything is still wired up | `oxide status` |
 | See which shell commands the agents ran | read `~/.oxide/logs/shell/sill/invocations.jsonl` (one `start` and one `exit` line per command) |
-| After a Codex update | `oxide status`: a "review needed" warning means the Oxide Codex patch should be rebased; everything keeps working meanwhile |
+| After a Codex update | `oxide install` checks whether the Codex executable supports `shell_path` |
 | After pulling a new Oxide or Sill version | `oxide install` (steps already done are skipped) |
 | Something broke, or a new machine | `oxide install --force` |
 | Remove Oxide | `oxide uninstall` (restores your previous environment values) |
 
-Oxide always tracks the latest Codex release. The Codex `[windows] shell_path` patch is built on the `patch_base` tag in `dependencies/codex/dependency.toml`; a newer Codex is used anyway and only produces the "review needed" warning.
+Oxide tracks the latest Codex release. The `[windows] shell_path` patch is based on the `patch_base` tag in `dependencies/codex/dependency.toml`. Normal configuration tests whether the installed executable recognizes the setting. It still writes the setting if the probe cannot confirm support and reports a warning. `oxide status` checks the value in the configuration file.
 
 ## Credentials
 
@@ -123,7 +126,7 @@ Oxide does not log in to Git, Claude Code or Codex, does not read or store token
 
 - The Sill and Codex forks are separate repositories, synced with their upstreams (`gh repo sync <fork> --branch main`).
 - Oxide patches live on `oxide/*` branches in the forks. They are never pushed or PR'd upstream.
-- Sill license status: Oxide's changes are MIT (`LICENSE-OXIDE-CHANGES` in the Sill fork). Upstream Sill is unlicensed until its author grants a license. A license request is drafted in `docs/integrations/sill/upstream-license-request.md` and not yet posted.
+- Sill license status: Oxide's changes are MIT (`LICENSE-OXIDE-CHANGES` in the Sill fork). The request for an upstream license is open. [Sill issue #3](https://github.com/lemonadesaltbagel/sill/issues/3)
 
 ## Repository layout
 

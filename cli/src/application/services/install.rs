@@ -4,6 +4,8 @@
 //! is absent. It stops at the first `Failed`, appends one JSONL record per executed step and
 //! prints the header, the step lines and the summary through the reporter.
 
+use std::path::Path;
+
 use crate::application::ports::Ports;
 use crate::application::ports::log::LogRecord;
 use crate::application::ports::reporter::Header;
@@ -76,7 +78,7 @@ impl<'a> InstallService<'a> {
         let order = flow.order();
         let total = order.len();
 
-        let cx = match Context::new(&self.ports, options) {
+        let cx = match Context::new(&self.ports, options, flow != Flow::Install) {
             Ok(cx) => cx,
             Err(message) => {
                 let label = StepLabel {
@@ -105,6 +107,29 @@ impl<'a> InstallService<'a> {
                 ("source".to_owned(), cx.source_dir().display().to_string()),
             ],
         });
+
+        // Resolve the uninstall target before U1 or U2 can change user configuration or shims.
+        // Dry runs keep their ordinary per-step, check-only reporting.
+        if flow == Flow::Uninstall && !options.dry_run {
+            if let Err(message) = cx.sill_version_dir() {
+                let label = StepLabel {
+                    number: total,
+                    total,
+                    id: StepId::UninstallSill,
+                };
+                if options.verbose {
+                    reporter.step_started(&label);
+                }
+                let outcome = StepOutcome::Failed(format!("uninstall preflight: {message}"));
+                reporter.step_finished(&label, &outcome);
+                let mut summary = RunSummary::default();
+                count(&mut summary, &outcome);
+                summary.failure = Some((label, outcome.text().to_owned()));
+                self.record(&cx, label.id, &outcome);
+                reporter.summary(&summary);
+                return summary;
+            }
+        }
 
         let mut summary = RunSummary::default();
         for (index, &id) in order.iter().enumerate() {
@@ -143,15 +168,21 @@ impl<'a> InstallService<'a> {
         }
 
         // The reporter prints the failure line ("Stopped at step ...") from the summary.
+        if flow == Flow::Install && !options.dry_run && summary.failure.is_none() {
+            if let Err(error) = cx.persist_pins() {
+                summary.warnings += 1;
+                reporter.message(&format!("warn: could not save installed pins: {error}"));
+            }
+        }
         reporter.summary(&summary);
         if summary.failure.is_none() {
-            self.finish(flow, options);
+            self.finish(flow, options, &cx);
         }
         summary
     }
 
     /// Closing messages after a run that did not fail.
-    fn finish(&self, flow: Flow, options: &Options) {
+    fn finish(&self, flow: Flow, options: &Options, cx: &Context<'_>) {
         let reporter = self.ports.reporter;
         if options.dry_run {
             reporter.message("Dry run: nothing was changed.");
@@ -162,9 +193,17 @@ impl<'a> InstallService<'a> {
                 reporter.message("Next: restart your terminal so PATH and SILL_TRACE take effect.");
                 reporter.message("Next: run oxide status to re-check.");
             }
-            Flow::Uninstall => reporter.message(
-                "Codex [windows] shell_path is left in place; remove it by hand if no longer needed.",
-            ),
+            Flow::Uninstall => {
+                let bin_dir = cx.layout.bin_dir();
+                if let Some(message) =
+                    uninstall_manual_step(&bin_dir, cx.ports.fs.exists(&bin_dir.join("oxide.exe")))
+                {
+                    reporter.message(&message);
+                }
+                reporter.message(
+                    "Codex [windows] shell_path is left in place; remove it by hand if no longer needed.",
+                );
+            }
             Flow::Status => {}
         }
     }
@@ -206,6 +245,16 @@ impl<'a> InstallService<'a> {
     }
 }
 
+/// Manual cleanup reminder for the final uninstall summary when `oxide.exe` remains installed.
+fn uninstall_manual_step(bin_dir: &Path, oxide_exe_remains: bool) -> Option<String> {
+    oxide_exe_remains.then(|| {
+        format!(
+            "Manual step: remove {} after this process exits; oxide.exe cannot remove itself.",
+            bin_dir.display()
+        )
+    })
+}
+
 /// Status outcome: `ok` when satisfied, `planned` (missing) otherwise. Changes nothing.
 fn status_outcome(cx: &Context<'_>, id: StepId) -> StepOutcome {
     match steps::check(cx, id) {
@@ -228,5 +277,31 @@ fn count(summary: &mut RunSummary, outcome: &StepOutcome) {
         StepOutcome::Warn(_) => summary.warnings += 1,
         StepOutcome::Failed(_) => summary.failed += 1,
         StepOutcome::Planned(_) => summary.planned += 1,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::Path;
+
+    use super::uninstall_manual_step;
+
+    #[test]
+    fn uninstall_summary_mentions_bin_cleanup_when_oxide_exe_remains() {
+        assert_eq!(
+            uninstall_manual_step(Path::new("home/.oxide/bin"), true),
+            Some(
+                "Manual step: remove home/.oxide/bin after this process exits; oxide.exe cannot remove itself."
+                    .to_owned()
+            )
+        );
+    }
+
+    #[test]
+    fn uninstall_summary_omits_bin_cleanup_when_oxide_exe_is_absent() {
+        assert_eq!(
+            uninstall_manual_step(Path::new("home/.oxide/bin"), false),
+            None
+        );
     }
 }

@@ -12,7 +12,7 @@ const UNPINNED: &str = "TBD";
 
 /// Path of the release zip inside the version directory.
 fn zip_path(cx: &Context<'_>) -> Result<PathBuf, String> {
-    Ok(cx.sill_version_dir()?.join(&cx.pins()?.sill.asset))
+    cx.sill_asset_path()
 }
 
 /// `<file>.part`, the download target before the hash is verified.

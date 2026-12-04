@@ -43,9 +43,7 @@ pub fn sill_check(cx: &Context<'_>) -> Result<StepCheck, String> {
 
 /// U3: removes `<lad>/Oxide/sill/<version>`.
 pub fn sill(cx: &Context<'_>) -> Result<StepOutcome, String> {
-    let dir = cx
-        .sill_version_dir()
-        .map_err(|reason| format!("{reason}; run oxide uninstall from the repository checkout"))?;
+    let dir = cx.sill_version_dir()?;
     cx.ports.fs.remove_dir_all(&dir).map_err(text)?;
     Ok(StepOutcome::Ok(format!("removed {}", dir.display())))
 }

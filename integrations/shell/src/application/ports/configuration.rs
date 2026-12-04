@@ -59,6 +59,11 @@ pub trait AgentConfigurator {
     fn plan(&self, shell: &ShellPath, home: &Path)
     -> Result<ConfigurationPlan, ConfigurationError>;
 
+    /// Returns non-blocking compatibility warnings relevant to this agent.
+    fn warnings(&self) -> Vec<String> {
+        Vec::new()
+    }
+
     /// Writes `plan`, returning the backup path when an existing file was preserved.
     ///
     /// # Errors
