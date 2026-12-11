@@ -1,3 +1,0 @@
-# xavier-github-workflow-automation
-
-* [SKILL.md](SKILL.md) - Advanced GitHub Actions workflow automation with AI swarm coordination, intelligent CI/CD pipelines, and comprehensive repository management

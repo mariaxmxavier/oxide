@@ -1,3 +1,0 @@
-# xavier-v3-core-implementation
-
-* [SKILL.md](SKILL.md) - Core module implementation for claude-flow v3. Implements DDD domains, clean architecture patterns, dependency injection, and modular TypeScript codebase with c
