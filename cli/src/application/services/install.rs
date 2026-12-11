@@ -108,7 +108,7 @@ impl<'a> InstallService<'a> {
             ],
         });
 
-        // Resolve the uninstall target before U1 or U2 can change user configuration or shims.
+        // Resolve the uninstall target before U2 or U3 can change user configuration or shims.
         // Dry runs keep their ordinary per-step, check-only reporting.
         if flow == Flow::Uninstall && !options.dry_run {
             if let Err(message) = cx.sill_version_dir() {
@@ -210,6 +210,9 @@ impl<'a> InstallService<'a> {
 
     /// Dry-run outcome: `check()` only, never `apply()`.
     fn dry_run_outcome(cx: &Context<'_>, id: StepId) -> StepOutcome {
+        if steps::always_applies(id) {
+            return StepOutcome::Planned("runs on every install".to_owned());
+        }
         match steps::check(cx, id) {
             StepCheck::Satisfied => StepOutcome::Skipped("already done".to_owned()),
             StepCheck::Missing(reason) => StepOutcome::Planned(reason),
@@ -219,7 +222,10 @@ impl<'a> InstallService<'a> {
     /// Install or uninstall: skip when satisfied (unless `--force`), else apply.
     fn execute(&self, cx: &Context<'_>, id: StepId) -> StepOutcome {
         let options = cx.options;
-        if !options.force && matches!(steps::check(cx, id), StepCheck::Satisfied) {
+        if !options.force
+            && !steps::always_applies(id)
+            && matches!(steps::check(cx, id), StepCheck::Satisfied)
+        {
             return StepOutcome::Skipped("already done".to_owned());
         }
         let reporter = self.ports.reporter;

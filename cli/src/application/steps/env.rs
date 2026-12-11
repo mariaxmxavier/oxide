@@ -1,4 +1,4 @@
-//! Step 11 (user environment) and U1 (restore it). Changes are recorded in a backup before
+//! Step 12 (user environment) and U2 (restore it). Changes are recorded in a backup before
 //! any value is written, and skipped entirely when `--home` or `--local-app-data` is given.
 
 use std::path::PathBuf;
@@ -81,7 +81,7 @@ fn newest_backup(cx: &Context<'_>) -> Result<Option<PathBuf>, String> {
     Ok(dirs.into_iter().max())
 }
 
-/// Step 11 check: both variables and the PATH entry match the desired values.
+/// Step 12 check: both variables and the PATH entry match the desired values.
 pub fn user_env_check(cx: &Context<'_>) -> Result<StepCheck, String> {
     if cx.options.has_overrides() {
         return Ok(StepCheck::Satisfied);
@@ -107,7 +107,7 @@ pub fn user_env_check(cx: &Context<'_>) -> Result<StepCheck, String> {
     Ok(StepCheck::Satisfied)
 }
 
-/// Step 11: backs up prior values of every variable it changes, then sets them. The PATH
+/// Step 12: backs up prior values of every variable it changes, then sets them. The PATH
 /// entry is prepended only when absent.
 pub fn user_env(cx: &Context<'_>) -> Result<StepOutcome, String> {
     if cx.options.has_overrides() {
@@ -167,7 +167,7 @@ pub fn user_env(cx: &Context<'_>) -> Result<StepOutcome, String> {
     )))
 }
 
-/// U1 check: nothing to restore (no backup, no Oxide values left in the user environment).
+/// U2 check: nothing to restore (no backup, no Oxide values left in the user environment).
 pub fn uninstall_env_check(cx: &Context<'_>) -> Result<StepCheck, String> {
     if cx.options.has_overrides() {
         return Ok(StepCheck::Satisfied);
@@ -199,7 +199,7 @@ pub fn uninstall_env_check(cx: &Context<'_>) -> Result<StepCheck, String> {
     Ok(StepCheck::Satisfied)
 }
 
-/// U1: restores the newest backup, or removes Oxide's values when no backup exists. Always
+/// U2: restores the newest backup, or removes Oxide's values when no backup exists. Always
 /// removes the `~/.oxide/bin` PATH entry, then deletes the backup.
 pub fn uninstall_env(cx: &Context<'_>) -> Result<StepOutcome, String> {
     if cx.options.has_overrides() {

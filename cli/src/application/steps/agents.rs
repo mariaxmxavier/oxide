@@ -1,4 +1,4 @@
-//! Steps 10, 12, 13 and 14: `oxide-shell` validates the shell for Claude, configures Codex,
+//! Steps 11, 13, 14 and 16: `oxide-shell` validates the shell for Claude, configures Codex,
 //! registers the Claude `PreToolUse` hook and verifies the installation. Each runs on every
 //! install, so their checks are never cached.
 
@@ -46,7 +46,7 @@ fn logs_arg(cx: &Context<'_>) -> String {
     cx.layout.logs_dir().display().to_string()
 }
 
-/// Step 10: `oxide-shell configure claude --shell <bash> --dry-run`. Runs before any env change.
+/// Step 11: `oxide-shell configure claude --shell <bash> --dry-run`. Runs before any env change.
 pub fn configure_claude(
     cx: &Context<'_>,
     on_line: &mut dyn FnMut(&str),
@@ -67,7 +67,7 @@ pub fn configure_claude(
     ))
 }
 
-/// Step 12: `oxide-shell configure codex`. Lines starting with `warning:` become a warning.
+/// Step 13: `oxide-shell configure codex`. Lines starting with `warning:` become a warning.
 pub fn configure_codex(
     cx: &Context<'_>,
     on_line: &mut dyn FnMut(&str),
@@ -93,7 +93,7 @@ pub fn configure_codex(
     ))
 }
 
-/// Step 13: `oxide-shell configure claude --shell <bash> --log-dir <logs>`. Registers the
+/// Step 14: `oxide-shell configure claude --shell <bash> --log-dir <logs>`. Registers the
 /// subagent `PreToolUse` hook in `~/.claude/settings.json`; the command backs up the file first
 /// and is idempotent. Lines starting with `warning:` become a warning.
 pub fn configure_claude_hook(
@@ -132,7 +132,7 @@ fn outcome_from_warnings(lines: &[String], ok_text: &str) -> StepOutcome {
     }
 }
 
-/// Step 14: `oxide-shell verify --shell <bash> --log-dir <logs>`.
+/// Step 16: `oxide-shell verify --shell <bash> --log-dir <logs>`.
 pub fn verify(cx: &Context<'_>, on_line: &mut dyn FnMut(&str)) -> Result<StepOutcome, String> {
     let args = vec![
         "verify".to_owned(),

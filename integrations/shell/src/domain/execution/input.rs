@@ -13,18 +13,23 @@ pub struct ExecutionRequest {
     pub cwd: PathBuf,
     /// Variables added on top of the inherited environment.
     pub env: Vec<EnvironmentVariable>,
+    /// Names of inherited variables removed from the child's environment.
+    ///
+    /// Applied after `env`, so a name listed here is absent even when inherited.
+    pub env_remove: Vec<String>,
     /// Bytes written to the child's stdin before it is closed.
     pub stdin: Vec<u8>,
 }
 
 impl ExecutionRequest {
-    /// Creates a request with no extra environment and empty stdin.
+    /// Creates a request with no extra environment, no removed variables and empty stdin.
     #[must_use]
     pub const fn new(argv: Vec<String>, cwd: PathBuf) -> Self {
         Self {
             argv,
             cwd,
             env: Vec::new(),
+            env_remove: Vec::new(),
             stdin: Vec::new(),
         }
     }

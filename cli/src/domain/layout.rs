@@ -2,6 +2,12 @@
 
 use std::path::{Path, PathBuf};
 
+/// rtk installer helper, built from the repository root and installed in `~/.oxide/bin`.
+pub const OXIDE_RTK: &str = "oxide-rtk.exe";
+
+/// rtk binary, installed in `~/.oxide/bin` by `oxide-rtk install`.
+pub const RTK: &str = "rtk.exe";
+
 /// Resolved base directories for one run.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Layout {
@@ -22,6 +28,24 @@ impl Layout {
     #[must_use]
     pub fn bin_dir(&self) -> PathBuf {
         self.oxide_dir().join("bin")
+    }
+
+    /// `<home>/.oxide/bin/oxide-rtk.exe`, the rtk installer helper.
+    #[must_use]
+    pub fn oxide_rtk(&self) -> PathBuf {
+        self.bin_dir().join(OXIDE_RTK)
+    }
+
+    /// `<home>/.oxide/bin/rtk.exe`, installed by `oxide-rtk install`.
+    #[must_use]
+    pub fn rtk_exe(&self) -> PathBuf {
+        self.bin_dir().join(RTK)
+    }
+
+    /// `target/release/<name>` under a repository root, where `cargo build --release` writes.
+    #[must_use]
+    pub fn built_exe(root: &Path, name: &str) -> PathBuf {
+        root.join("target").join("release").join(name)
     }
 
     /// `<home>/.oxide/logs`.

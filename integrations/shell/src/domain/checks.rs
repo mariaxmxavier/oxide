@@ -82,6 +82,7 @@ impl Check {
             argv: self.argv.clone(),
             cwd: workdir.to_path_buf(),
             env: self.env.clone(),
+            env_remove: Vec::new(),
             stdin: self.stdin.clone(),
         }
     }

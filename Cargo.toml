@@ -1,5 +1,5 @@
 [workspace]
-members = ["cli", "integrations/shell"]
+members = ["cli", "integrations/shell", "integrations/rtk"]
 resolver = "3"
 
 [workspace.package]

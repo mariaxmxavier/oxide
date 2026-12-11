@@ -27,7 +27,7 @@ pub const EXIT_USAGE: i32 = 2;
 pub const USAGE: &str = concat!(
     "oxide ",
     env!("CARGO_PKG_VERSION"),
-    ": installs Sill, the Oxide shims, logs and agent configuration.
+    ": installs dotfiles, Sill, the Oxide shims, rtk, logs and agent configuration.
 
 usage:
   oxide install [--verbose] [--force] [--dry-run] [--home <dir>]
@@ -52,9 +52,9 @@ exit codes: 0 ok, 1 a step failed (or status found a missing step), 2 usage erro
 /// A subcommand of `oxide`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Command {
-    /// `oxide install`: runs install steps 1-14.
+    /// `oxide install`: runs install steps 1-16.
     Install,
-    /// `oxide uninstall`: runs uninstall steps U1-U3.
+    /// `oxide uninstall`: runs uninstall steps U1-U4.
     Uninstall,
     /// `oxide status`: runs `check()` only.
     Status,

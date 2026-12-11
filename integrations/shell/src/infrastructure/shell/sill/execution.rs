@@ -26,6 +26,7 @@ impl ShellRunner for SillRunner {
             &request.argv,
             &request.cwd,
             &env,
+            &request.env_remove,
             &request.stdin,
         )
         .map_err(|error| ExecutionError::Spawn {

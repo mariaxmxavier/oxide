@@ -7,4 +7,5 @@ description: Infrastructure for AI coding agents on native Windows; installs and
 # oxide
 
 * [README.md](README.md) - Quick start, install layout, commands and day-to-day use.
+* [benchmark](benchmark/index.md) - Benchmark of Claude Code and Codex with and without Oxide on the sill-bash-tests suite.
 * [docs](docs/index.md) - Specification, decisions, research and TODO.

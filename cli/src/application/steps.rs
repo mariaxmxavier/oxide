@@ -5,8 +5,10 @@
 
 pub mod agents;
 pub mod context;
+pub mod dotfiles;
 pub mod env;
 pub mod oxide;
+pub mod rtk;
 pub mod sill;
 pub mod uninstall;
 
@@ -16,10 +18,21 @@ use crate::domain::step::StepId;
 
 pub use context::Context;
 
+/// True for steps that run on every install even when their check is satisfied. `dotfiles
+/// install` is idempotent, so install always reapplies it; `oxide status` still reports it.
+/// `Dotfiles` runs first and re-copies `~/.claude/settings.json` and `~/.codex/hooks.json` from
+/// the harness image, which drops the rtk hooks, so `Rtk` must reapply them after it on every
+/// install (its check only looks at rtk.exe and its version, which stay satisfied).
+#[must_use]
+pub const fn always_applies(id: StepId) -> bool {
+    matches!(id, StepId::Dotfiles | StepId::Rtk)
+}
+
 /// Read-only check for one step. Never changes files, env or the registry.
 #[must_use]
 pub fn check(cx: &Context<'_>, id: StepId) -> StepCheck {
     let result = match id {
+        StepId::Dotfiles => Ok(dotfiles::check()),
         StepId::Manifests => Ok(match cx.pins() {
             Ok(_) => StepCheck::Satisfied,
             Err(reason) => StepCheck::Missing(reason),
@@ -35,8 +48,10 @@ pub fn check(cx: &Context<'_>, id: StepId) -> StepCheck {
         StepId::ConfigureClaude => Ok(agents::check_claude(cx)),
         StepId::ConfigureCodex => Ok(agents::check_codex(cx)),
         StepId::ClaudeHook => Ok(agents::check_claude_hook(cx)),
+        StepId::Rtk => Ok(rtk::check(cx)),
         StepId::Verify => Ok(agents::check_verify(cx)),
         StepId::UserEnv => env::user_env_check(cx),
+        StepId::UninstallRtk => Ok(uninstall::rtk_check(cx)),
         StepId::UninstallEnv => env::uninstall_env_check(cx),
         StepId::UninstallShims => Ok(uninstall::shims_check(cx)),
         StepId::UninstallSill => uninstall::sill_check(cx),
@@ -48,6 +63,7 @@ pub fn check(cx: &Context<'_>, id: StepId) -> StepCheck {
 #[must_use]
 pub fn apply(cx: &Context<'_>, id: StepId, on_line: &mut dyn FnMut(&str)) -> StepOutcome {
     let result = match id {
+        StepId::Dotfiles => dotfiles::apply(cx, on_line),
         StepId::Manifests => manifests(cx),
         StepId::SillDownload => sill::download(cx, on_line),
         StepId::SillExtract => sill::extract(cx, on_line),
@@ -61,7 +77,9 @@ pub fn apply(cx: &Context<'_>, id: StepId, on_line: &mut dyn FnMut(&str)) -> Ste
         StepId::UserEnv => env::user_env(cx),
         StepId::ConfigureCodex => agents::configure_codex(cx, on_line),
         StepId::ClaudeHook => agents::configure_claude_hook(cx, on_line),
+        StepId::Rtk => rtk::apply(cx, on_line),
         StepId::Verify => agents::verify(cx, on_line),
+        StepId::UninstallRtk => uninstall::rtk(cx, on_line),
         StepId::UninstallEnv => env::uninstall_env(cx),
         StepId::UninstallShims => uninstall::shims(cx),
         StepId::UninstallSill => uninstall::sill(cx),
@@ -69,7 +87,7 @@ pub fn apply(cx: &Context<'_>, id: StepId, on_line: &mut dyn FnMut(&str)) -> Ste
     result.unwrap_or_else(StepOutcome::Failed)
 }
 
-/// Step 1: loads and validates the pins (the adapter rejects unsupported lines).
+/// Step 2: loads and validates the pins (the adapter rejects unsupported lines).
 fn manifests(cx: &Context<'_>) -> Result<StepOutcome, String> {
     let pins = cx.pins()?;
     Ok(StepOutcome::Ok(format!(

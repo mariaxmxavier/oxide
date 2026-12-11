@@ -1,29 +1,35 @@
-//! Steps 7-9: the Oxide binaries, the `sill-bash.exe` shim and the log layout.
-
-use std::path::PathBuf;
+//! Steps 8-10: the Oxide binaries, the `sill-bash.exe` shim and the log layout.
 
 use crate::application::steps::context::{
     Context, OXIDE_SHELL, command, is_locked, satisfied_if, text,
 };
+use crate::domain::layout::{Layout, OXIDE_RTK};
 use crate::domain::outcome::StepOutcome;
 use crate::domain::plan::StepCheck;
 
 /// Name of the Sill shim in `~/.oxide/bin`.
 const SHIM: &str = "sill-bash.exe";
 
-/// Step 7 check: `~/.oxide/bin` holds the current `oxide-shell.exe` and `oxide.exe`.
+/// Step 8 check: `~/.oxide/bin` holds the current `oxide-shell.exe`, `oxide-rtk.exe` and `oxide.exe`.
 pub fn binaries_check(cx: &Context<'_>) -> StepCheck {
     let root = match cx.repo_root() {
         Ok(root) => root.to_path_buf(),
         Err(reason) => return StepCheck::Missing(reason),
     };
-    let built = built_shell(&root);
     let bin = cx.layout.bin_dir();
-    if !cx.ports.fs.exists(&built) {
+    let built_shell = Layout::built_exe(&root, OXIDE_SHELL);
+    let built_rtk = Layout::built_exe(&root, OXIDE_RTK);
+    if !cx.ports.fs.exists(&built_shell) {
         return StepCheck::Missing("oxide-shell.exe is not built".to_owned());
     }
-    if !cx.same_file(&built, &bin.join(OXIDE_SHELL)) {
+    if !cx.ports.fs.exists(&built_rtk) {
+        return StepCheck::Missing("oxide-rtk.exe is not built".to_owned());
+    }
+    if !cx.same_file(&built_shell, &bin.join(OXIDE_SHELL)) {
         return StepCheck::Missing("installed oxide-shell.exe differs from the build".to_owned());
+    }
+    if !cx.same_file(&built_rtk, &cx.layout.oxide_rtk()) {
+        return StepCheck::Missing("installed oxide-rtk.exe differs from the build".to_owned());
     }
     match &cx.ports.running_exe {
         Some(running) => satisfied_if(
@@ -34,8 +40,8 @@ pub fn binaries_check(cx: &Context<'_>) -> StepCheck {
     }
 }
 
-/// Step 7: builds `oxide-shell` from the repository root, copies it and the running
-/// `oxide.exe` into `~/.oxide/bin`. A locked target is a warning, not a failure.
+/// Step 8: builds `oxide-shell` and `oxide-rtk` from the repository root, copies them and the
+/// running `oxide.exe` into `~/.oxide/bin`. A locked target is a warning, not a failure.
 pub fn binaries(cx: &Context<'_>, on_line: &mut dyn FnMut(&str)) -> Result<StepOutcome, String> {
     let root = cx.repo_root().map_err(|reason| {
         format!("{reason}; oxide-shell is built from the repository root, run oxide install from the checkout")
@@ -43,17 +49,26 @@ pub fn binaries(cx: &Context<'_>, on_line: &mut dyn FnMut(&str)) -> Result<StepO
     let root = root.to_path_buf();
     let spec = command(
         "cargo",
-        ["build", "--release", "--locked", "-p", "oxide-shell"]
-            .iter()
-            .map(|arg| (*arg).to_owned())
-            .collect(),
+        [
+            "build",
+            "--release",
+            "--locked",
+            "-p",
+            "oxide-shell",
+            "-p",
+            "oxide-rtk",
+        ]
+        .iter()
+        .map(|arg| (*arg).to_owned())
+        .collect(),
         Some(root.clone()),
     );
     let (code, lines) = cx.run(&spec, on_line)?;
     if code != 0 {
         if lines.iter().any(|line| is_locked(line)) {
             return Ok(StepOutcome::Warn(
-                "oxide-shell.exe is in use; close it and rerun oxide install".to_owned(),
+                "oxide-shell.exe or oxide-rtk.exe is in use; close it and rerun oxide install"
+                    .to_owned(),
             ));
         }
         return Err(format!("cargo build exited with code {code}"));
@@ -62,19 +77,22 @@ pub fn binaries(cx: &Context<'_>, on_line: &mut dyn FnMut(&str)) -> Result<StepO
     let fs = cx.ports.fs;
     let bin = cx.layout.bin_dir();
     fs.create_dir_all(&bin).map_err(text)?;
-    let shell_target = bin.join(OXIDE_SHELL);
-    if let Err(error) = fs.copy(&built_shell(&root), &shell_target) {
-        let message = error.to_string();
-        if is_locked(&message) {
-            return Ok(StepOutcome::Warn(format!(
-                "{} is in use; close it and rerun oxide install",
-                shell_target.display()
-            )));
+    let mut installed = Vec::new();
+    for name in [OXIDE_SHELL, OXIDE_RTK] {
+        let target = bin.join(name);
+        if let Err(error) = fs.copy(&Layout::built_exe(&root, name), &target) {
+            let message = error.to_string();
+            if is_locked(&message) {
+                return Ok(StepOutcome::Warn(format!(
+                    "{} is in use; close it and rerun oxide install",
+                    target.display()
+                )));
+            }
+            return Err(message);
         }
-        return Err(message);
+        installed.push(name.to_owned());
     }
 
-    let mut installed = vec![OXIDE_SHELL.to_owned()];
     if let Some(running) = &cx.ports.running_exe {
         let target = bin.join("oxide.exe");
         if !cx.same_file(running, &target) {
@@ -93,12 +111,7 @@ pub fn binaries(cx: &Context<'_>, on_line: &mut dyn FnMut(&str)) -> Result<StepO
     )))
 }
 
-/// `target/release/oxide-shell.exe` under the repository root.
-fn built_shell(root: &std::path::Path) -> PathBuf {
-    root.join("target").join("release").join(OXIDE_SHELL)
-}
-
-/// Step 8 check: `sill-bash.exe` is a link to, or an identical copy of, the Sill `bash.exe`.
+/// Step 9 check: `sill-bash.exe` is a link to, or an identical copy of, the Sill `bash.exe`.
 pub fn shims_check(cx: &Context<'_>) -> Result<StepCheck, String> {
     let target = cx.installed_bash()?;
     let shim = cx.layout.bin_dir().join(SHIM);
@@ -113,7 +126,7 @@ pub fn shims_check(cx: &Context<'_>) -> Result<StepCheck, String> {
     Ok(satisfied_if(is_copy, "sill-bash.exe is missing or stale"))
 }
 
-/// Step 8: replaces the shim with a symlink. Without symlink privilege it falls back to a
+/// Step 9: replaces the shim with a symlink. Without symlink privilege it falls back to a
 /// hard link, then to a copy. Anything but a symlink is reported as a warning.
 pub fn shims(cx: &Context<'_>) -> Result<StepOutcome, String> {
     let target = cx.installed_bash()?;
@@ -150,7 +163,7 @@ pub fn shims(cx: &Context<'_>) -> Result<StepOutcome, String> {
     }
 }
 
-/// Step 9 check: the logs directory and every ADR 0003 log file exist.
+/// Step 10 check: the logs directory and every ADR 0003 log file exist.
 pub fn logs_check(cx: &Context<'_>) -> StepCheck {
     let fs = cx.ports.fs;
     let complete = fs.is_dir(&cx.layout.logs_dir())
@@ -159,7 +172,7 @@ pub fn logs_check(cx: &Context<'_>) -> StepCheck {
     satisfied_if(complete, "log layout is incomplete")
 }
 
-/// Step 9: creates the ADR 0003 directories and empty files. Never truncates.
+/// Step 10: creates the ADR 0003 directories and empty files. Never truncates.
 pub fn logs(cx: &Context<'_>) -> Result<StepOutcome, String> {
     let fs = cx.ports.fs;
     fs.create_dir_all(&cx.layout.logs_dir()).map_err(text)?;

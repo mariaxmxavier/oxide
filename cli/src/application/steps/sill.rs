@@ -1,4 +1,4 @@
-//! Steps 2-6: download, extract, obtain source, build and overlay the Sill fork.
+//! Steps 3-7: download, extract, obtain source, build and overlay the Sill fork.
 
 use std::path::{Path, PathBuf};
 
@@ -29,7 +29,7 @@ fn orig_path(path: &Path) -> PathBuf {
     PathBuf::from(name)
 }
 
-/// Step 2 check: the zip exists and matches the pinned SHA-256.
+/// Step 3 check: the zip exists and matches the pinned SHA-256.
 pub fn download_check(cx: &Context<'_>) -> Result<StepCheck, String> {
     let zip = zip_path(cx)?;
     if !cx.ports.fs.exists(&zip) {
@@ -42,7 +42,7 @@ pub fn download_check(cx: &Context<'_>) -> Result<StepCheck, String> {
     ))
 }
 
-/// Step 2: downloads to `.part`, verifies the SHA-256, then renames into place.
+/// Step 3: downloads to `.part`, verifies the SHA-256, then renames into place.
 pub fn download(cx: &Context<'_>, on_line: &mut dyn FnMut(&str)) -> Result<StepOutcome, String> {
     let fs = cx.ports.fs;
     let pins = cx.pins()?;
@@ -80,7 +80,7 @@ pub fn download(cx: &Context<'_>, on_line: &mut dyn FnMut(&str)) -> Result<StepO
     )))
 }
 
-/// Step 3 check: the shell's `bash.exe` exists in the version directory.
+/// Step 4 check: the shell's `bash.exe` exists in the version directory.
 pub fn extract_check(cx: &Context<'_>) -> Result<StepCheck, String> {
     let bash = cx.installed_bash()?;
     Ok(satisfied_if(
@@ -89,7 +89,7 @@ pub fn extract_check(cx: &Context<'_>) -> Result<StepCheck, String> {
     ))
 }
 
-/// Step 3: removes the shell directory and extracts the zip with `tar.exe`.
+/// Step 4: removes the shell directory and extracts the zip with `tar.exe`.
 pub fn extract(cx: &Context<'_>, on_line: &mut dyn FnMut(&str)) -> Result<StepOutcome, String> {
     let zip = zip_path(cx)?;
     let version_dir = cx.sill_version_dir()?;
@@ -111,7 +111,7 @@ pub fn extract(cx: &Context<'_>, on_line: &mut dyn FnMut(&str)) -> Result<StepOu
     )))
 }
 
-/// Step 4 check: the source is a git checkout whose HEAD is the pinned fork commit.
+/// Step 5 check: the source is a git checkout whose HEAD is the pinned fork commit.
 pub fn source_check(cx: &Context<'_>) -> Result<StepCheck, String> {
     let pins = cx.pins()?;
     if pins.sill.fork_commit.starts_with(UNPINNED) {
@@ -130,7 +130,7 @@ pub fn source_check(cx: &Context<'_>) -> Result<StepCheck, String> {
     }
 }
 
-/// Step 4: uses `--source` as is (never checked out), or clones and detaches at the pin.
+/// Step 5: uses `--source` as is (never checked out), or clones and detaches at the pin.
 pub fn source(cx: &Context<'_>, on_line: &mut dyn FnMut(&str)) -> Result<StepOutcome, String> {
     let pins = cx.pins()?;
     if pins.sill.fork_commit.starts_with(UNPINNED) {
@@ -213,7 +213,7 @@ fn head(cx: &Context<'_>, dir: &Path) -> Result<String, String> {
         .ok_or_else(|| "git printed no HEAD".to_owned())
 }
 
-/// Step 5 check: the source is at the pin and the fork `bash.exe` is built.
+/// Step 6 check: the source is at the pin and the fork `bash.exe` is built.
 pub fn build_check(cx: &Context<'_>) -> Result<StepCheck, String> {
     if let StepCheck::Missing(reason) = source_check(cx)? {
         return Ok(StepCheck::Missing(reason));
@@ -229,7 +229,7 @@ pub fn build_check(cx: &Context<'_>) -> Result<StepCheck, String> {
     ))
 }
 
-/// Step 5: `cargo build --release --locked` in the source checkout.
+/// Step 6: `cargo build --release --locked` in the source checkout.
 pub fn build(cx: &Context<'_>, on_line: &mut dyn FnMut(&str)) -> Result<StepOutcome, String> {
     if let StepCheck::Missing(reason) = source_check(cx)? {
         return Err(reason);
@@ -253,7 +253,7 @@ pub fn build(cx: &Context<'_>, on_line: &mut dyn FnMut(&str)) -> Result<StepOutc
     Ok(StepOutcome::Ok("built target/release/bash.exe".to_owned()))
 }
 
-/// Step 6 check: the overlay record exists and matches the fork and installed files.
+/// Step 7 check: the overlay record exists and matches the fork and installed files.
 pub fn overlay_check(cx: &Context<'_>) -> Result<StepCheck, String> {
     let sill = cx.sill_shell_dir()?;
     let Some(record) = cx.ports.state.read_overlay(&sill) else {
@@ -279,7 +279,7 @@ pub fn overlay_check(cx: &Context<'_>) -> Result<StepCheck, String> {
     ))
 }
 
-/// Step 6: keeps `*.orig` upstream copies once, copies the fork `bash.exe` over `bash.exe`
+/// Step 7: keeps `*.orig` upstream copies once, copies the fork `bash.exe` over `bash.exe`
 /// and `sh.exe`, then writes the overlay record.
 pub fn overlay(cx: &Context<'_>) -> Result<StepOutcome, String> {
     let fs = cx.ports.fs;

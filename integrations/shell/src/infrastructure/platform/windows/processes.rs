@@ -17,9 +17,10 @@ pub struct ProcessOutput {
 
 /// Runs `program` to completion.
 ///
-/// Stdin is written from a helper thread so that a child which never reads
-/// its input cannot deadlock the parent. A broken pipe on that write is
-/// expected in that case and is ignored.
+/// `env` is added to the inherited environment, then every name in `env_remove`
+/// is removed from it. Stdin is written from a helper thread so that a child
+/// which never reads its input cannot deadlock the parent. A broken pipe on
+/// that write is expected in that case and is ignored.
 ///
 /// # Errors
 /// Returns an I/O error when the program cannot be spawned or its output
@@ -29,15 +30,18 @@ pub fn run(
     argv: &[String],
     cwd: &Path,
     env: &[(String, String)],
+    env_remove: &[String],
     stdin: &[u8],
 ) -> io::Result<ProcessOutput> {
-    let mut child = Command::new(program)
-        .args(argv)
-        .current_dir(cwd)
-        .envs(
-            env.iter()
-                .map(|(name, value)| (name.as_str(), value.as_str())),
-        )
+    let mut command = Command::new(program);
+    command.args(argv).current_dir(cwd).envs(
+        env.iter()
+            .map(|(name, value)| (name.as_str(), value.as_str())),
+    );
+    for name in env_remove {
+        command.env_remove(name);
+    }
+    let mut child = command
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())

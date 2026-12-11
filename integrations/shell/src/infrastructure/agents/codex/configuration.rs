@@ -188,6 +188,7 @@ fn probe_program(program: &str) -> Option<ShellPathSupport> {
             home.path().to_string_lossy().into_owned(),
         )],
         &[],
+        &[],
     ) else {
         return None;
     };

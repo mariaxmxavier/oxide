@@ -39,7 +39,7 @@ pub struct Pins {
     pub codex: CodexPin,
 }
 
-/// Overlay marker written after step 6; proves which fork binary is installed.
+/// Overlay marker written after step 7; proves which fork binary is installed.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct OverlayRecord {
     /// SHA-256 of the fork `bash.exe` that was copied.

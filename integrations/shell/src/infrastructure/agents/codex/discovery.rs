@@ -33,6 +33,7 @@ fn version_of(program: &str) -> Option<String> {
         &std::env::temp_dir(),
         &[],
         &[],
+        &[],
     )
     .ok()?;
     if output.code != Some(0) {

@@ -52,6 +52,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "oxide-rtk"
+version = "0.1.0"
+dependencies = [
+ "thiserror",
+]
+
+[[package]]
 name = "oxide-shell"
 version = "0.1.0"
 dependencies = [

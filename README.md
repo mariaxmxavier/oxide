@@ -22,7 +22,7 @@ Oxide's installer is the `oxide` command (crate `cli/`). It sets up the Sill Bas
 3. Restart your terminal so PATH and `SILL_TRACE` take effect.
 4. Check the result at any time with `oxide status`.
 
-Requirements: Windows 10 or 11, the Rust toolchain (`cargo`) on PATH, `git.exe`, `curl.exe` and `tar.exe` (shipped with Windows 10 and later).
+Requirements: Windows 10 or 11, the Rust toolchain (`cargo`) on PATH, `git.exe`, `curl.exe`, `certutil.exe` and `tar.exe` (shipped with Windows 10 and later), and `dotfiles` on PATH (it comes from the separate dot-cli checkout). A failing `dotfiles install` stops the install.
 
 ## What gets installed and where
 
@@ -30,7 +30,9 @@ Paths are relative to `%USERPROFILE%` (`~`) and `%LOCALAPPDATA%`. Nothing is wri
 
 | what | where |
 |---|---|
-| Oxide binaries (`oxide.exe`, `oxide-shell.exe`) | `~/.oxide/bin` |
+| Oxide binaries (`oxide.exe`, `oxide-shell.exe`, `oxide-rtk.exe`) | `~/.oxide/bin` |
+| rtk binary (installed by `oxide-rtk install`) | `~/.oxide/bin/rtk.exe` |
+| rtk release zip and extraction (pinned in `dependencies/rtk/dependency.toml`) | `%LOCALAPPDATA%\Oxide\rtk\<version>\` |
 | Sill shim | `~/.oxide/bin/sill-bash.exe` |
 | Sill release (pinned in `dependencies/sill/dependency.toml`) | `%LOCALAPPDATA%\Oxide\sill\<version>\sill\` |
 | Sill release zip, SHA-256 checked | `%LOCALAPPDATA%\Oxide\sill\<version>\` |
@@ -43,20 +45,22 @@ Paths are relative to `%USERPROFILE%` (`~`) and `%LOCALAPPDATA%`. Nothing is wri
 
 Steps, in order (`oxide install` prints each one):
 
-1. Read the pinned manifests (`dependencies/sill` and `dependencies/codex`).
-2. Download the Sill zip and verify its SHA-256 against the pin.
-3. Extract the zip.
-4. Obtain the Sill fork source at the pinned commit.
-5. Build the fork with `cargo build --release --locked`.
-6. Overlay the fork `bash.exe` as `bash.exe` and `sh.exe`.
-7. Install `oxide.exe` and `oxide-shell.exe` into `~/.oxide/bin`.
-8. Create `~/.oxide/bin/sill-bash.exe` (a symlink, or a hard link or copy when links are not allowed).
-9. Create the log layout under `~/.oxide/logs`.
-10. Validate the shell for Claude Code (`oxide-shell configure claude --dry-run`). This runs before any environment change.
-11. Set the user environment: `SILL_TRACE` and `CLAUDE_CODE_GIT_BASH_PATH`, and prepend `~/.oxide/bin` to the user PATH if it is absent. The Sill directory is never added to PATH.
-12. Write the Codex `[windows] shell_path` with `oxide-shell configure codex`.
-13. Register the subagent `PreToolUse` hook in `~/.claude/settings.json` with `oxide-shell configure claude` (see below).
-14. Verify the shell with `oxide-shell verify`.
+1. Run `dotfiles install` (with `--force` when you pass it). It runs first, because it copies `~/.claude/settings.json` and the Codex config from the harness image, and the later steps add their hooks to them. `dotfiles` (from the dot-cli checkout) must be on PATH; if `dotfiles install` fails, the install stops here. Step 1 runs on every install, even when it would otherwise be skipped.
+2. Read the pinned manifests (`dependencies/sill` and `dependencies/codex`).
+3. Download the Sill zip and verify its SHA-256 against the pin.
+4. Extract the zip.
+5. Obtain the Sill fork source at the pinned commit.
+6. Build the fork with `cargo build --release --locked`.
+7. Overlay the fork `bash.exe` as `bash.exe` and `sh.exe`.
+8. Build and install `oxide.exe`, `oxide-shell.exe` and `oxide-rtk.exe` into `~/.oxide/bin` (`cargo build --release --locked -p oxide-shell -p oxide-rtk`).
+9. Create `~/.oxide/bin/sill-bash.exe` (a symlink, or a hard link or copy when links are not allowed).
+10. Create the log layout under `~/.oxide/logs`.
+11. Validate the shell for Claude Code (`oxide-shell configure claude --dry-run`). This runs before any environment change.
+12. Set the user environment: `SILL_TRACE` and `CLAUDE_CODE_GIT_BASH_PATH`, and prepend `~/.oxide/bin` to the user PATH if it is absent. The Sill directory is never added to PATH.
+13. Write the Codex `[windows] shell_path` with `oxide-shell configure codex`.
+14. Register the subagent `PreToolUse` hook in `~/.claude/settings.json` with `oxide-shell configure claude` (see below).
+15. Install rtk with `oxide-rtk install`, which writes `~/.oxide/bin/rtk.exe` and, unless `--home` or `--local-app-data` is given, adds rtk's Claude Code and Codex hooks. Step 15 runs on every install, even when rtk is already installed, because step 1 re-copies the agent config and removes those hooks. Re-running is safe: the download is skipped when the cached zip hash matches.
+16. Verify the shell with `oxide-shell verify`.
 
 Each step first runs a read-only check. A satisfied step prints `skipped (already done)` and is not applied again, unless you pass `--force`.
 
@@ -94,7 +98,7 @@ oxide uninstall
 
 Uninstall works from any directory once an install has saved its dependency pins. For an older installation without saved pins, run uninstall from the Oxide repository checkout.
 
-Restores `SILL_TRACE` and `CLAUDE_CODE_GIT_BASH_PATH` from the newest backup (or removes them when they were not set before), removes the `~/.oxide/bin` PATH entry, removes `sill-bash.exe` and `oxide-shell.exe`, and removes the installed Sill version folder. The Claude `PreToolUse` hook in `~/.claude/settings.json` is not removed: `oxide-shell` has no removal command yet, so delete the `hooks.PreToolUse` entry whose command is `~/.oxide/bin/oxide-shell.exe hook claude-pre-tool-use` by hand (the file is backed up as `settings.json.oxide-bak-<timestamp>` before each change). It keeps `%LOCALAPPDATA%\Oxide\src`, the other backups and the logs. The Codex `[windows] shell_path` is left in place; the summary says so. `oxide.exe` is still running during uninstall, so `~/.oxide/bin` may need to be removed by hand after the process exits.
+First removes rtk: unless `--home` or `--local-app-data` is given, runs `rtk init -g --uninstall` and `rtk init -g --codex --uninstall` (a failure there is a warning), then removes `rtk.exe` and `oxide-rtk.exe` from `~/.oxide/bin`. Then restores `SILL_TRACE` and `CLAUDE_CODE_GIT_BASH_PATH` from the newest backup (or removes them when they were not set before), removes the `~/.oxide/bin` PATH entry, removes `sill-bash.exe` and `oxide-shell.exe`, and removes the installed Sill version folder. The Claude `PreToolUse` hook in `~/.claude/settings.json` is not removed: `oxide-shell` has no removal command yet, so delete the `hooks.PreToolUse` entry whose command is `~/.oxide/bin/oxide-shell.exe hook claude-pre-tool-use` by hand (the file is backed up as `settings.json.oxide-bak-<timestamp>` before each change). It keeps `%LOCALAPPDATA%\Oxide\src`, the other backups and the logs. The Codex `[windows] shell_path` is left in place; the summary says so. `oxide.exe` is still running during uninstall, so `~/.oxide/bin` may need to be removed by hand after the process exits.
 
 ### Status
 
@@ -136,6 +140,7 @@ Oxide does not log in to Git, Claude Code or Codex, does not read or store token
 
 - `cli/`: the `oxide` installer crate (domain, application, infrastructure and entrypoints layers).
 - `integrations/shell/`: `oxide-shell`, which configures Claude Code and Codex and verifies the shell.
+- `integrations/rtk/`: `oxide-rtk`, which installs rtk and wires its agent hooks; `oxide install` runs it.
 - `bootstrap/windows/`: PowerShell bootstrap scripts.
-- `dependencies/`: pinned Sill and Codex manifests.
+- `dependencies/`: pinned Sill, Codex and rtk manifests (`dependencies/rtk` is the rtk release).
 - `docs/`: phase 1 specification, decision records and integration research.

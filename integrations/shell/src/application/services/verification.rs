@@ -6,6 +6,7 @@ use crate::application::ports::configuration::{EnvironmentReader, FileStore};
 use crate::application::ports::execution::{ContractCheck, ShellRunner};
 use crate::domain::checks::{Check, Expectation, StdoutMatch};
 use crate::domain::environment::ShellPath;
+use crate::domain::execution::input::ExecutionRequest;
 
 /// Environment variable that names the Sill trace file.
 const TRACE_VARIABLE: &str = "SILL_TRACE";
@@ -104,17 +105,27 @@ impl<'a> VerificationService<'a> {
 
     fn run_check(&self, shell: &ShellPath, check: &Check) -> CheckResult {
         let request = check.request(&self.workdir);
-        let (status, detail) = match self.runner.run(shell, &request) {
-            Err(error) => (CheckStatus::Failed, error.to_string()),
-            Ok(output) => match check.expectation.mismatch(&output) {
-                None => (CheckStatus::Passed, String::new()),
-                Some(reason) => (CheckStatus::Failed, reason),
-            },
-        };
+        let (status, detail) = self.evaluate(shell, &request, &check.expectation);
         CheckResult {
             name: check.name.to_owned(),
             status,
             detail,
+        }
+    }
+
+    /// Runs `request` and compares the output with `expectation`.
+    fn evaluate(
+        &self,
+        shell: &ShellPath,
+        request: &ExecutionRequest,
+        expectation: &Expectation,
+    ) -> (CheckStatus, String) {
+        match self.runner.run(shell, request) {
+            Err(error) => (CheckStatus::Failed, error.to_string()),
+            Ok(output) => match expectation.mismatch(&output) {
+                None => (CheckStatus::Passed, String::new()),
+                Some(reason) => (CheckStatus::Failed, reason),
+            },
         }
     }
 
@@ -151,9 +162,16 @@ impl<'a> VerificationService<'a> {
                 stdout: StdoutMatch::Any,
             },
         };
-        let probe_result = self.run_check(shell, &probe);
-        if probe_result.status != CheckStatus::Passed {
-            return failed(name, &probe_result.detail);
+        // Session variables would make Sill route the probe's records to the
+        // session log instead of the trace file, so the probe must not see them.
+        let mut request = probe.request(&self.workdir);
+        request.env_remove = TRACE_PROBE_ENV_REMOVE
+            .iter()
+            .map(|name| (*name).to_owned())
+            .collect();
+        let (status, detail) = self.evaluate(shell, &request, &probe.expectation);
+        if status != CheckStatus::Passed {
+            return failed(name, &detail);
         }
         let after = match self.files.read(&path) {
             Ok(content) => content.unwrap_or_default(),
@@ -173,6 +191,18 @@ impl<'a> VerificationService<'a> {
 
 /// Text placed in the trace probe's argv so its start record can be identified.
 const TRACE_PROBE_MARKER: &str = "oxide-trace-probe";
+
+/// Inherited session variables removed from the trace probe's environment.
+///
+/// When any of these is present, Sill writes the probe's records to the
+/// session log rather than to the `SILL_TRACE` file.
+const TRACE_PROBE_ENV_REMOVE: [&str; 5] = [
+    "CLAUDE_CODE_SESSION_ID",
+    "CODEX_SESSION_ID",
+    "CODEX_THREAD_ID",
+    "SILL_PARENT_SESSION_ID",
+    "SILL_AGENT_PATH",
+];
 
 /// Returns `None` when `appended` holds the probe's start record and an exit
 /// record with the same pid and `exit_code` 0, otherwise the reason.

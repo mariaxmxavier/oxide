@@ -1,0 +1,18 @@
+[package]
+name = "oxide-rtk"
+version = "0.1.0"
+description = "Oxide rtk integration: installs and verifies the pinned rtk (Rust Token Killer) for Claude Code and Codex"
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+rust-version.workspace = true
+
+[[bin]]
+name = "oxide-rtk"
+path = "src/main.rs"
+
+[dependencies]
+thiserror.workspace = true
+
+[lints]
+workspace = true
