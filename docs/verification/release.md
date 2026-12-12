@@ -418,3 +418,57 @@ The install log entry for 2026-12-12 08:54:51Z records `installed ... oxide.exe`
 - The Oxide CLI always writes `<home>\.codex` and ignores `CODEX_HOME`, so a user with `CODEX_HOME` set gets the Codex configuration in the wrong place. Not fixed on this revision.
 - Retired-name audit (section 2) still has open dispositions.
 - Notice bundle and benchmark remain open, as recorded in sections 1 and 3.
+
+## 6. Evidence for candidate revision 1a46c19 (2026-12-12)
+
+Candidate: commit `1a46c19a9ec2963d8712cc171698e4c3724038585b8b902d87adacee2a1d8ae1` on the local branch `main` (not pushed). The working tree was clean when the package was staged. Acceptance is still **not** granted.
+
+### 6.1 Gates (cargo +stable, `--locked`)
+
+The gates ran on the staged tree that was then committed unchanged as this revision.
+
+| Gate | Command | Result |
+| --- | --- | --- |
+| Format | `cargo +stable fmt --all --check` | exit 0 |
+| Strict lint | `cargo +stable clippy --locked --workspace --all-targets -- -D warnings` | exit 0 |
+| Workspace tests | `cargo +stable test --locked --workspace` | exit 0; 0 failed; 18 CLI unit, 43 CLI lifecycle, 7 runtime unit, 14 runtime contract, 113 integration unit, 4 architecture, 15 CLI and 9 TOML merge tests passed; 7 ignored (6 Brush, 1 GNU Make) |
+| Brush integration (ignored) | `OXIDE_BRUSH_BASH=<repo>/target/release/bash.exe cargo +stable test --locked -p oxide-shell --test brush -- --ignored` | exit 0; 6 passed |
+| Release build | `cargo +stable build --release --locked --workspace` | exit 0 |
+| PowerShell lifecycle | `pwsh -NoProfile -File bootstrap/windows/tests/lifecycle.ps1` | exit 0; temporary roots only |
+| Notice, audit and staging tests | `docs/verification/tests/Test-*.ps1` | 46, 12 and 7 passed; 0 failed |
+| Retired-name audit, source and staged package | `Test-RetiredNames.ps1 -PackageDirectory <staged folder>` | exit 0; 338 hits, 24 reviewed keys |
+
+### 6.2 Versions, package and input hashes
+
+`rustc 1.100.1 (20ddd0171 2026-11-25)`, `cargo 1.100.1 (3acc79c0c 2026-11-05)`; `rustup check` reports stable up to date. `cargo search brush-shell` reports `0.5.0`, the locked version. `Stage-ReleasePackage.ps1` staged 232 files.
+
+| File | SHA-256 |
+| --- | --- |
+| `bin/bash.exe` | `beca02df24ad11b44e11170cd91191cff2a28a27a06d3bd334fa0c621ea266e3` |
+| `bin/sh.exe` | `866d1882351ba3462959f3e2708adf8624e29766488f9ea1965b559e080ebab8` |
+| `bin/oxide.exe` | `731a6c18eb044f91e183b76478c4dd8bb03650277f5baf17cdd699fc8ceb623c` |
+| `bin/oxide-shell.exe` | `500bfc7ec344014d6258279fa06e99b3e9d727992e38df95b88425ff9dce7851` |
+| `bin/oxide-brush-engine.exe` | `e87adca318fe8e14e5d7f728abfc15a2dd730eabef9f712ce2b57450509158b3` |
+| `notices/THIRD_PARTY_NOTICES.md` | `3a6e39f42a76caa5b72834c4750008066b97ac990d09273c7eb4f91fe92f8c6a` |
+| `LICENSE` | `152357dd04c00fd6b8f3fd63e9fed8d5021e1a72ceae1beb4cdb0135439bd794` |
+| `Cargo.lock` | `a4b15498f197ed5261ed33f46aece9c1c0c62159baa5bd15fb56f2a986271f8e` |
+| `rust-toolchain.toml` | `ebc5360fd3b6b35d0578ec1607d2a671e74fa5c3527a7fee576e15e57eed175d` |
+
+The binaries are not signed. The hashes describe this host's build; reproducible builds were not checked.
+
+### 6.3 Changes since 713daf9 and their limits
+
+- `CODEX_HOME` is now honored (ignored when `--home` is given), which closes the gap in section 5.5. Installs record the Codex directories they configure, and `~/.codex` is always checked, because earlier records listed none.
+- A release that is still referenced is listed in `.oxide/pending-releases.json` and removed by a later install or uninstall.
+- Claude Code is reported `unsupported` only when a native `claude.exe` names `CLAUDE_CONFIG_DIR` but not `CLAUDE_CODE_GIT_BASH_PATH`. An npm `.cmd` shim or a launcher cannot be judged and is configured as before. This is verified with fixture executables; no stock build without the variable was available. The installed Claude Code 2.1.346 names both.
+- CRLF script lines keep the CR, as documented in `README.md`. This replaces an ignored test that expected LF behaviour; it accepts upstream behaviour, and no GNU bash was run here to compare.
+- Uninstall and legacy cleanup keep user settings and key order but write Claude and hook JSON back as indented JSON, so whitespace can change.
+
+### 6.4 Still open
+
+- GNU Make recipe contract test: no GNU Make on this host.
+- Clean native Windows install, status and uninstall: Windows Sandbox is not installed; temporary roots on a developer machine are not a clean system.
+- Stock Claude Code and Codex shell traces: login required.
+- Notice bundle: 15 MIT texts lack a copyright holder.
+- Retired-name audit: the owner must decide whether to keep, regenerate or remove the historical run logs.
+- Windows compilation comparison: open by user decision.
