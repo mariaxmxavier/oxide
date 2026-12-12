@@ -1,0 +1,223 @@
+{
+  "schema": 1,
+  "reviewed": "2026-12-12",
+  "note": "Reviewed dispositions for Test-RetiredNames.ps1. Each entry covers every hit of one pattern in one file; count must equal the hits the audit finds. 'legacy-migration' entries name retired assets only so that removal code and its tests can detect Oxide-owned leftovers. 'historical-log' entries are tracked run logs; they are not packaged, and each owner must decide whether to keep, regenerate or remove them before release.",
+  "entries": [
+    {
+      "scope": "source",
+      "path": "cli/src/application/steps/legacy.rs",
+      "pattern": "sill",
+      "count": 3,
+      "disposition": "legacy-migration",
+      "reason": "Names the retired sill-bash.exe helper and the legacy Sill trees under the local app data folder, so uninstall can remove only files Oxide created.",
+      "owner": "CLI track (Plan Task 3)"
+    },
+    {
+      "scope": "source",
+      "path": "cli/src/application/steps/legacy.rs",
+      "pattern": "rtk",
+      "count": 14,
+      "disposition": "legacy-migration",
+      "reason": "Names the retired oxide-rtk.exe helper and its hook marker. The independent rtk.exe is kept by the same code and tests.",
+      "owner": "CLI track (Plan Task 3)"
+    },
+    {
+      "scope": "source",
+      "path": "cli/src/domain/layout.rs",
+      "pattern": "sill",
+      "count": 7,
+      "disposition": "legacy-migration",
+      "reason": "Doc comments and a path fixture for the legacy Sill tree location. The layout only recognises such paths in order to remove them, and never restores them.",
+      "owner": "CLI track (Plan Task 3)"
+    },
+    {
+      "scope": "source",
+      "path": "cli/tests/lifecycle.rs",
+      "pattern": "sill",
+      "count": 17,
+      "disposition": "legacy-migration",
+      "reason": "Migration fixtures for legacy Sill files and trees, including the test that a retired Sill shell is never restored by uninstall.",
+      "owner": "CLI track (Plan Task 3)"
+    },
+    {
+      "scope": "source",
+      "path": "cli/tests/lifecycle.rs",
+      "pattern": "rtk",
+      "count": 19,
+      "disposition": "legacy-migration",
+      "reason": "Migration fixtures for the retired oxide-rtk.exe hooks and the unrelated rtk.exe that must survive uninstall.",
+      "owner": "CLI track (Plan Task 3)"
+    },
+    {
+      "scope": "package",
+      "path": "bin/oxide.exe",
+      "pattern": "rtk",
+      "count": 3,
+      "disposition": "legacy-migration",
+      "reason": "Compiled-in legacy names: the oxide-rtk.exe file name and the hook marker that the uninstall step uses to remove the retired bundled RTK helper. Plain rtk.exe is kept. Count is per build; re-review it when the binary is rebuilt.",
+      "owner": "CLI track (Plan Task 3)"
+    },
+    {
+      "scope": "source",
+      "path": "bootstrap/windows/tests/lifecycle.ps1",
+      "pattern": "rtk",
+      "count": 2,
+      "disposition": "legacy-migration",
+      "reason": "Bystander fixture: an independent rtk.exe under the test home that uninstall must leave in place. The name is not a retired product name.",
+      "owner": "bootstrap track"
+    },
+    {
+      "scope": "source",
+      "path": "cli/log/tests.md",
+      "pattern": "sill",
+      "count": 18,
+      "disposition": "historical-log",
+      "reason": "Tracked test log of an earlier install run that used the Sill layout. Not packaged.",
+      "owner": "CLI track"
+    },
+    {
+      "scope": "source",
+      "path": "bootstrap/windows/log/comparison.md",
+      "pattern": "sill",
+      "count": 10,
+      "disposition": "historical-log",
+      "reason": "Tracked comparison log of the earlier dependency plan that named Sill. Not packaged.",
+      "owner": "bootstrap track"
+    },
+    {
+      "scope": "source",
+      "path": "bootstrap/windows/log/comparison.md",
+      "pattern": "fork-author",
+      "count": 1,
+      "disposition": "historical-log",
+      "reason": "Same comparison log; names the Sill fork author in the earlier dependency plan. Owner must confirm before release that the log is not shipped.",
+      "owner": "bootstrap track"
+    },
+    {
+      "scope": "source",
+      "path": "bootstrap/windows/log/comparison.md",
+      "pattern": "codex-fork-checkout",
+      "count": 1,
+      "disposition": "historical-log",
+      "reason": "Same comparison log; records the earlier Codex fork dependency plan (fork section, upstream remote). Owner must confirm before release.",
+      "owner": "bootstrap track"
+    },
+    {
+      "scope": "source",
+      "path": "bootstrap/windows/log/tests.md",
+      "pattern": "sill",
+      "count": 95,
+      "disposition": "historical-log",
+      "reason": "Tracked bootstrap test log that recorded Sill download and fork steps. Not packaged.",
+      "owner": "bootstrap track"
+    },
+    {
+      "scope": "source",
+      "path": "bootstrap/windows/log/tests.md",
+      "pattern": "agent-repo-pin",
+      "count": 5,
+      "disposition": "historical-log",
+      "reason": "Tracked bootstrap test log that recorded a pinned Sill release download URL and the Codex fork URL. These are agent repository pins from an earlier run. Owner must confirm the log is not shipped and that no current pin remains.",
+      "owner": "bootstrap track"
+    },
+    {
+      "scope": "source",
+      "path": "bootstrap/windows/log/tests.md",
+      "pattern": "fork-author",
+      "count": 3,
+      "disposition": "historical-log",
+      "reason": "Same bootstrap test log; names the Sill fork author in recorded output.",
+      "owner": "bootstrap track"
+    },
+    {
+      "scope": "source",
+      "path": "bootstrap/windows/log/tests.md",
+      "pattern": "codex-fork-checkout",
+      "count": 3,
+      "disposition": "historical-log",
+      "reason": "Same bootstrap test log; records the Codex fork remote and commit placeholder of an earlier run.",
+      "owner": "bootstrap track"
+    },
+    {
+      "scope": "source",
+      "path": "integrations/shell/log/application/comparison.md",
+      "pattern": "sill",
+      "count": 1,
+      "disposition": "historical-log",
+      "reason": "Tracked integration comparison log that names Sill. Not packaged.",
+      "owner": "integrations track"
+    },
+    {
+      "scope": "source",
+      "path": "integrations/shell/log/application/tests.md",
+      "pattern": "sill",
+      "count": 2,
+      "disposition": "historical-log",
+      "reason": "Tracked integration test log that names Sill. Not packaged.",
+      "owner": "integrations track"
+    },
+    {
+      "scope": "source",
+      "path": "integrations/shell/log/domain/tests.md",
+      "pattern": "sill",
+      "count": 2,
+      "disposition": "historical-log",
+      "reason": "Tracked integration test log that names Sill. Not packaged.",
+      "owner": "integrations track"
+    },
+    {
+      "scope": "source",
+      "path": "integrations/shell/log/entrypoints/comparison.md",
+      "pattern": "sill",
+      "count": 8,
+      "disposition": "historical-log",
+      "reason": "Tracked integration comparison log that names Sill. Not packaged.",
+      "owner": "integrations track"
+    },
+    {
+      "scope": "source",
+      "path": "integrations/shell/log/entrypoints/tests.md",
+      "pattern": "sill",
+      "count": 52,
+      "disposition": "historical-log",
+      "reason": "Tracked integration test log of manual runs that used a Sill fork bash.exe. Not packaged.",
+      "owner": "integrations track"
+    },
+    {
+      "scope": "source",
+      "path": "integrations/shell/log/entrypoints/tests.md",
+      "pattern": "codex-fork-checkout",
+      "count": 2,
+      "disposition": "historical-log",
+      "reason": "Same manual-run log; mentions the Codex configuration of an earlier run.",
+      "owner": "integrations track"
+    },
+    {
+      "scope": "source",
+      "path": "integrations/shell/log/infrastructure/comparison.md",
+      "pattern": "sill",
+      "count": 12,
+      "disposition": "historical-log",
+      "reason": "Tracked infrastructure comparison log that names Sill. Not packaged.",
+      "owner": "integrations track"
+    },
+    {
+      "scope": "source",
+      "path": "integrations/shell/log/infrastructure/tests.md",
+      "pattern": "sill",
+      "count": 57,
+      "disposition": "historical-log",
+      "reason": "Tracked infrastructure test log of manual runs that used a Sill layout. Not packaged.",
+      "owner": "integrations track"
+    },
+    {
+      "scope": "source",
+      "path": "integrations/shell/log/infrastructure/tests.md",
+      "pattern": "codex-fork-checkout",
+      "count": 1,
+      "disposition": "historical-log",
+      "reason": "Same infrastructure test log; mentions the Codex configuration of an earlier run.",
+      "owner": "integrations track"
+    }
+  ]
+}

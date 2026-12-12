@@ -11,6 +11,7 @@ pub mod env;
 pub mod legacy;
 pub mod oxide;
 pub mod payload;
+pub mod pending;
 pub mod record;
 pub mod transaction;
 

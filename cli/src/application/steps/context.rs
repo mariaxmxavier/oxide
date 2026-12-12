@@ -18,11 +18,16 @@ pub struct Context<'a> {
     pub options: &'a Options,
     /// Resolved install layout (`--home`, `--local-app-data` or the environment).
     pub layout: Layout,
+    /// Resolved Codex configuration directory: `CODEX_HOME` when set and `--home` is not given,
+    /// otherwise `<home>/.codex`.
+    pub codex_home: PathBuf,
     repo_root: OnceCell<PathBuf>,
 }
 
 impl<'a> Context<'a> {
-    /// Resolves the layout from the overrides, falling back to `USERPROFILE` and `LOCALAPPDATA`.
+    /// Resolves the layout from the overrides, falling back to `USERPROFILE` and `LOCALAPPDATA`,
+    /// and the Codex directory from `CODEX_HOME`, falling back to `<home>/.codex`. `--home`
+    /// ignores `CODEX_HOME`.
     ///
     /// # Errors
     /// Returns a message naming the missing variable or flag.
@@ -35,13 +40,25 @@ impl<'a> Context<'a> {
             Some(dir) => dir.clone(),
             None => env_dir(ports, "LOCALAPPDATA", "--local-app-data")?,
         };
+        let layout = Layout {
+            home: std::path::absolute(home).map_err(text)?,
+            local_app_data: std::path::absolute(local_app_data).map_err(text)?,
+        };
+        // `--home` redirects every path into another profile, so an inherited `CODEX_HOME`
+        // must not lead back to the real Codex configuration.
+        let codex_home = match ports
+            .env
+            .process_var("CODEX_HOME")
+            .filter(|v| options.home.is_none() && !v.is_empty())
+        {
+            Some(dir) => std::path::absolute(dir).map_err(text)?,
+            None => layout.home.join(".codex"),
+        };
         Ok(Self {
             ports,
             options,
-            layout: Layout {
-                home: std::path::absolute(home).map_err(text)?,
-                local_app_data: std::path::absolute(local_app_data).map_err(text)?,
-            },
+            layout,
+            codex_home,
             repo_root: OnceCell::new(),
         })
     }
@@ -58,15 +75,22 @@ impl<'a> Context<'a> {
         Ok(self.repo_root.get_or_init(|| root).as_path())
     }
 
-    /// Refuses reparse points below the profile before any owned path is accessed.
+    /// Refuses reparse points below the profile or the Codex directory before any owned path is
+    /// accessed. A path under neither root is refused.
     ///
     /// # Errors
-    /// Returns the state error for a reparse point or an escape from the home directory.
+    /// Returns the state error for a reparse point, or a message for a path outside both roots.
     pub fn check_path(&self, path: &Path) -> Result<(), String> {
-        self.ports
-            .state
-            .check_path(&self.layout.home, path)
-            .map_err(text)
+        let root = [&self.layout.home, &self.codex_home]
+            .into_iter()
+            .find(|root| path.starts_with(root))
+            .ok_or_else(|| {
+                format!(
+                    "{} is outside the profile and the Codex home",
+                    path.display()
+                )
+            })?;
+        self.ports.state.check_path(root, path).map_err(text)
     }
 
     /// Hashes an existing file; `None` when it is absent. A read failure is an error.

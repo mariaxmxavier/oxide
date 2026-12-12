@@ -1,12 +1,12 @@
 # Oxide release record and audit (2026-12-12)
 
-Status: **not accepted.** No immutable candidate revision exists yet. The working tree has uncommitted changes from parallel tracks, so the values below describe this working tree, not a release. Re-record every value against the committed candidate before release review. Procedure: [windows-shell.md](windows-shell.md).
+Status: **not accepted.** Section 6 holds the evidence for the newest candidate revision. Sections 1 to 4 describe the earlier working tree, before that commit, and are kept as history; the notice table has since been regenerated with LF endings, so its hash there is superseded. Re-record every value against the committed candidate before release review. Procedure: [windows-shell.md](windows-shell.md).
 
 ## 1. Toolchain and dependency evidence
 
 | Item | Recorded value | Command or source |
 | --- | --- | --- |
-| Git HEAD | `643c01b` on `main`, with uncommitted changes | `git log --oneline -1`, `git status` |
+| Git HEAD | `9b6145f` (`oxide log`) on `main`, with uncommitted changes (41 entries in `git status --short` when recorded) | `git rev-parse --short HEAD`, `git status --short` |
 | Workspace Rust requirement | `rust-version = "1.100"` | `Cargo.toml` |
 | Newest stable Rust (rustup) | `rustc 1.100.1 (20ddd0171 2026-11-25)` | `rustup check` reports stable up to date at 1.100.1 |
 | Cargo for the stable channel | `cargo 1.100.1 (3acc79c0c 2026-11-05)` | `cargo +stable --version` |
@@ -15,32 +15,63 @@ Status: **not accepted.** No immutable candidate revision exists yet. The workin
 | Locked Brush | `brush-shell` `0.5.0`, MIT, `rust-version = 1.95.0` | `Cargo.lock` (package entry at line 484); `cargo +stable info brush-shell` |
 | Newest published `brush-shell` | `0.5.0` (highest version reported by the registry search) | `cargo search brush-shell --limit 1` |
 | Upstream release tag | `brush-shell-v0.5.0` | [Brush v0.5.0 release](https://github.com/reubeno/brush/releases/tag/brush-shell-v0.5.0) |
-| `Cargo.lock` SHA-256 | `a4b15498f197ed5261ed33f46aece9c1c0c62159baa5bd15fb56f2a986271f8e` | `certutil -hashfile Cargo.lock SHA256` (working tree) |
+| `Cargo.lock` SHA-256 | `a4b15498f197ed5261ed33f46aece9c1c0c62159baa5bd15fb56f2a986271f8e` | `certutil -hashfile Cargo.lock SHA256` (working tree, recorded 2026-12-12 unchanged by the release build, which uses `--locked`) |
+| Release build | `cargo +stable build --release --locked --workspace` exited 0 (2026-12-12, working tree) | Log: scratchpad `release-build.log`; outputs in `target/release/` |
+| Notice bundle SHA-256 | `b45edadd077804182689a029f4edd7b52312292880fc1aff7ae5f21244b81f47` (`docs/verification/notices/THIRD_PARTY_NOTICES.md`) | `certutil -hashfile ... SHA256`; 513 locked packages, 809 table rows, 225 license files |
+| Windows | Windows 11 Pro `10.0.26300.10248` (x64) | `cmd /c ver` |
+| PowerShell | `7.6.11` | `pwsh -NoProfile -Command '$PSVersionTable.PSVersion'` |
 
 Notes:
 
 - The locked and newest published Brush versions match. Do not update `Cargo.lock` without running the compatibility suite.
 - The stable channel reports 1.100.1 while the host default is 1.100.0. Release evidence must record the exact compiler string, as the table does, not the channel name.
-- `Cargo.lock` is modified in the working tree, so the hash above is not tied to a commit. Re-run `Get-FileHash Cargo.lock -Algorithm SHA256` on the candidate.
-- Package hashes are not recorded yet. The notice generator (`docs/verification/Write-ThirdPartyNotices.ps1`) finds license text for every locked package in the current `Cargo.lock` and fails, writing nothing, if one is missing. The three first-party workspace crates declare `MIT` (owner-confirmed), the same license as the repository `LICENSE` file used as their text; the notice generator emits no first-party warning. The runtime payload ships the notice table as `third-party-notices.md` together with every `licenses/<sha256>.txt` it links to.
+- `Cargo.lock` is unchanged from the committed file, so the hash above also applies to the candidate in section 6. (An earlier wording of this note said the file was modified; it was not.)
+- The notice generator (`docs/verification/Write-ThirdPartyNotices.ps1`) finds license text for every locked package in the current `Cargo.lock` and fails, writing nothing, if one is missing. The three first-party workspace crates declare `MIT` (owner-confirmed), the same license as the repository `LICENSE` file used as their text; the notice generator emits no first-party warning. The runtime payload ships the notice table as `third-party-notices.md` together with every `licenses/<sha256>.txt` it links to.
+- Stored license texts are LF-normalized and named by the SHA-256 of those LF bytes, matching the repository's `eol=lf` setting. Earlier generated names were the SHA-256 of CRLF source bytes, so the committed texts did not match their names. Ten such files were renamed in this revision.
+- Copyright holders: 19 canonical MIT texts carried the placeholder `Copyright (c) <year> <copyright holders>`. Four are now filled with copyright lines found verbatim in the locked registry source (`r-efi` 7.2.0 from `AUTHORS`; `wasite` 1.0.2 from `README.md`; `winapi-i686-pc-windows-gnu` and `winapi-x86_64-pc-windows-gnu` 0.4.0 from `src/lib.rs`), listed with their evidence in `docs/verification/notices-holders.json`. The generator fails if a line is not found. The other 15 keep the placeholder, because their registry source names no holder. No holder was invented. Each of those 15 needs a holder from its owner before release, so the notice bundle is not final.
+- Package SHA-256 (`Stage-ReleasePackage.ps1` output on 2026-12-12, staged from the release build above; the package is `bin/` executables, `notices/`, `LICENSE`, and `SHA256SUMS.txt`):
+
+| Staged file | SHA-256 |
+| --- | --- |
+| `bin/bash.exe` | `beca02df24ad11b44e11170cd91191cff2a28a27a06d3bd334fa0c621ea266e3` |
+| `bin/sh.exe` | `866d1882351ba3462959f3e2708adf8624e29766488f9ea1965b559e080ebab8` |
+| `bin/oxide.exe` | `4e853349205777ae25c78a5558b5349778ea520794e43259a3fca931b942a57d` |
+| `bin/oxide-shell.exe` | `3557b80c9e7f30487e74eaaccbc598eeaf6162e1db0d605d5578187d2332230b` |
+| `bin/oxide-brush-engine.exe` | `e87adca318fe8e14e5d7f728abfc15a2dd730eabef9f712ce2b57450509158b3` |
+| `notices/THIRD_PARTY_NOTICES.md` | `b45edadd077804182689a029f4edd7b52312292880fc1aff7ae5f21244b81f47` |
+| `LICENSE` | `152357dd04c00fd6b8f3fd63e9fed8d5021e1a72ceae1beb4cdb0135439bd794` |
+
+The package was built from the working tree, not a commit, so these hashes are not candidate evidence. Re-stage and re-record them against the committed revision.
 
 ## 2. Product audit for retired names
 
-Scope: tracked product roots `cli/`, `runtime/`, `integrations/`, `bootstrap/`, `Cargo.toml`, `Cargo.lock`, `README.md`, `index.md`. Excluded: `docs/superpowers/` (spec and plan history), `docs/verification/` (this audit and the procedure), `TODO.md` (task list), `target/`, and `.worktrees/` (an untracked local worktree of an earlier checkout, not a product path).
+Scope: product roots `cli/`, `runtime/`, `integrations/`, `bootstrap/` (excluding `target/`), `Cargo.toml`, `Cargo.lock`, `rust-toolchain.toml`, `README.md`, `index.md`, and, for the release package, every file of the staged package. Excluded: `docs/superpowers/` (spec and plan history), `docs/verification/` (this audit and its evidence), and `TODO.md` (task list). No `.worktrees/` folder exists, and `git worktree list` shows only the main worktree.
 
-Pattern, case-insensitive, with word boundaries for short names: `xavier[-_ ]?cli`, `\brus\b`, `\borca\b`, `sill`, `\brtk\b`, `lemonadesaltbagel`, and `codex` near `fork`, `repository` or `checkout`. The release audit script in `windows-shell.md` uses the same intent with spelling variants.
+Patterns (case-insensitive; identifiers used in the allow-list): `xavier-cli` (`xavier[-_ ]?cli`), `rus`, `orca` (whole words), `sill` (word start), `rtk` (whole word), `fork-author` (`lemonadesaltbagel`), `agent-repo-pin` (`github.com/<owner>/(codex|sill)`), and `codex-fork-checkout` (`codex` on a line with `fork`, `repository` or `checkout`).
 
-Result on 2026-12-12:
+Audit: `docs/verification/Test-RetiredNames.ps1`, with reviewed dispositions in `docs/verification/retired-names.allowlist.json` and tests in `docs/verification/tests/Test-RetiredNames.ps1`. Each (scope, path, pattern) count must equal its reviewed count. The audit fails for an unlisted hit, a count above the reviewed count, or a stale entry. The package scope runs against a staged copy made by `docs/verification/Stage-ReleasePackage.ps1`: `Test-RetiredNames.ps1 -PackageDirectory <staged folder>`.
 
-| Path | Owner | Hit | Disposition |
+Result on 2026-12-12 (working tree at `9b6145f` with uncommitted changes):
+
+- Source scope: 183 files, 335 hits, 23 reviewed keys, all passing.
+- Package scope: 232 staged files, all hits passing. The only package hits are in `bin/oxide.exe` (`rtk`, 3 hits): compiled-in `oxide-rtk.exe` names that the uninstall step needs to recognise.
+
+| Path (scope) | Owner | Hits | Disposition |
 | --- | --- | --- | --- |
-| `cli/src/domain/layout.rs` (line 78) | CLI track (Plan Task 3) | Doc comment for the legacy Sill tree location | Open. Acceptable only if it names the migration target. Reword or allow-list with reason. |
-| `cli/src/application/steps/legacy.rs` | CLI track (Plan Task 3) | Legacy file names (`sill-bash.exe`, `oxide-rtk.exe`), legacy Sill directories, and the RTK hook marker used for removal | Open. Migration-only, attributable to Oxide. Keep these as an explicit allow-list entry with reason. |
-| `cli/tests/lifecycle.rs` | CLI track (Plan Task 3) | Fixtures for legacy migration (14 lines) | Open. Test fixtures for removal behavior. Allow-list with reason. |
-| `runtime/`, `integrations/`, `bootstrap/`, `Cargo.toml`, `Cargo.lock` | Runtime, shell and integration tracks | No hits | Pass |
-| Tracked `*/log/*.md` files | Owners of each log | No hits | Pass |
-| `README.md`, `index.md` | Release documentation (this track) | No retired names. The README no longer names the previous fork. | Pass after this revision |
-| Agent repository or fork pins | All product roots | No hits | Pass |
+| `cli/src/application/steps/legacy.rs` | CLI track (Plan Task 3) | `sill` 3, `rtk` 14 | Legacy migration: retired `sill-bash.exe` and `oxide-rtk.exe` names and Sill trees that uninstall removes. Plain `rtk.exe` is kept. |
+| `cli/src/domain/layout.rs` | CLI track (Plan Task 3) | `sill` 7 | Legacy migration: doc comments and a fixture for the retired Sill tree location, recognised only in order to remove it. |
+| `cli/tests/lifecycle.rs` | CLI track (Plan Task 3) | `sill` 17, `rtk` 19 | Legacy migration fixtures, including the independent `rtk.exe` that must survive. |
+| `bootstrap/windows/tests/lifecycle.ps1` | Bootstrap track | `rtk` 2 | Bystander fixture: an independent `rtk.exe` that uninstall must leave in place. |
+| `bin/oxide.exe` (package) | CLI track | `rtk` 3 | Compiled-in legacy names, as above. Count is per build; re-review on rebuild. |
+| `cli/log/tests.md`, `bootstrap/windows/log/*.md`, `integrations/shell/log/**/*.md` | Each track | `sill` (many), `fork-author`, `agent-repo-pin`, `codex-fork-checkout` | Historical run logs. Not packaged. Owners must confirm or regenerate before release. See the open items below. |
+| `README.md`, `index.md`, `Cargo.toml`, `Cargo.lock`, `rust-toolchain.toml` | Release documentation and workspace | No hits | Pass |
+
+Correction: the earlier version of this section reported no hits in `*/log/*.md` and no agent pins. The audit found them, so they are now dispositioned above rather than treated as clean.
+
+Open items from this audit:
+
+- The `bootstrap/windows/log/*.md` and `integrations/shell/log/**` logs record an earlier plan that pinned the Sill fork and a Codex fork (`github.com/mariaxmxavier/codex`, Sill release download URL). They are not current pins, but the bootstrap track must confirm that no current configuration references them before release.
+- Count-based entries cannot tell two hits in the same file apart. A reviewer must re-check the reason when a count changes.
 
 Product release failure rule: a match in a product path is a failure until it is reviewed and removed or allow-listed with path, reason and owner. Migration code that must name legacy assets is the expected exception, and each such name must be reviewed by the CLI track before release.
 
@@ -292,10 +323,11 @@ if (@($rows | Where-Object { -not $_.Success }).Count -gt 0) {
 | Item | Status | Evidence or reason |
 | --- | --- | --- |
 | Document Brush source, shell contract, payload layout, optional agents, migration and rollback | Done in `README.md`; payload and rollback details pending implementation | `README.md` |
-| Product audit defined and run on source roots | Done for source; extracted-package audit pending | Section 2 |
+| Product audit defined and run on source and staged package | Done: `Test-RetiredNames.ps1` passes on source and on the staged package with reviewed allow-list; 12 audit tests and 7 staging tests pass | Section 2 |
 | Record stable Rust, Brush and `Cargo.lock` hash | Done for this working tree | Section 1 |
 | Windows comparison procedure and harness | Done as documentation; no measurement run | Section 3 |
-| `cargo +stable build --release --locked --workspace` and package checksums | Not run | Pending candidate commit and notice bundle |
+| `cargo +stable build --release --locked --workspace` and package checksums | Build done (exit 0) and package SHA-256 recorded for the working tree; not candidate evidence until re-run on a committed revision | Section 1 |
+| Third-party notice bundle and its tests | Generated (513 packages); 46 notice tests pass; 15 MIT placeholders still need holders from owners | Section 1 |
 | Clean native Windows install, status, runtime suite, uninstall without agents | Not run | Pending Plan Tasks 1 to 4 |
 | Live stock Claude Code and Codex runs | Not run | Pending Task 2 gating and disposable profiles |
 | Migration and interruption fixtures | Not run | Pending Task 3 |

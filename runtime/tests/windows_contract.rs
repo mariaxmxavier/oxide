@@ -91,15 +91,39 @@ impl ProcessTree {
     }
 
     fn terminate(&mut self) -> TestResult {
-        let mut child = self
+        let child = self
             .0
-            .take()
+            .as_mut()
             .ok_or_else(|| io::Error::other("process tree was already terminated"))?;
-        let terminated = Command::new("taskkill.exe")
+        // taskkill exits non-zero when its target, or a descendant, has already exited. That is
+        // a valid end state, so its status is not the verdict. The shell must exit within the
+        // deadline; callers verify that the descendants are gone.
+        let killed = Command::new("taskkill.exe")
             .args(["/F", "/T", "/PID", &child.id().to_string()])
             .output()?;
-        assert_status(&terminated, 0);
-        assert!(!child.wait()?.success());
+        let deadline = Instant::now() + Duration::from_secs(10);
+        let status = loop {
+            if let Some(status) = child.try_wait()? {
+                break status;
+            }
+            if Instant::now() >= deadline {
+                return Err(io::Error::new(
+                    io::ErrorKind::TimedOut,
+                    format!(
+                        "shell did not exit after taskkill (status {:?}): {}",
+                        killed.status.code(),
+                        String::from_utf8_lossy(&killed.stderr)
+                    ),
+                )
+                .into());
+            }
+            std::thread::sleep(Duration::from_millis(20));
+        };
+        self.0 = None;
+        assert!(
+            !status.success(),
+            "terminated shell reported success: {status}"
+        );
         Ok(())
     }
 }
@@ -332,16 +356,21 @@ fn sh_entry_point_runs_lf_posix_scripts_with_spaced_unicode_paths() -> TestResul
 }
 
 #[test]
-#[ignore = "documented upstream gap: CRLF script lines keep the CR in the final word; no GNU Bash reference is installed to confirm parity"]
-fn crlf_script_file_runs_as_an_lf_script() -> TestResult {
+fn crlf_script_file_keeps_a_trailing_cr_in_its_final_word() -> TestResult {
+    // Documented in README.md (Script line endings): as with GNU bash on Linux, a CR before
+    // LF is not stripped. It stays part of the last word of each line, so the value printed
+    // between brackets ends with a CR.
     let fixture = Fixture::new()?;
     fs::write(
         fixture.0.join("recipe café.sh"),
-        "test \"${SHELLOPTS#*:posix}\" != \"$SHELLOPTS\" || exit 25\r\nprintf 'receita %s\\n' \"$1\"\r\n",
+        "printf '[%s]\\n' \"$1\"\r\n",
     )?;
-    let result = fixture.output(SH, &["./recipe café.sh", "café"])?;
-    assert_status(&result, 0);
-    assert_eq!(result.stdout, "receita café\n".as_bytes());
+    for entry in [SH, BASH] {
+        let result = fixture.output(entry, &["./recipe café.sh", "café"])?;
+        assert_status(&result, 0);
+        assert_eq!(result.stdout, "[café\r]\n".as_bytes());
+        assert_eq!(result.stderr, b"");
+    }
     Ok(())
 }
 

@@ -5,11 +5,15 @@
 //! tags subagent Bash calls is merged into `~/.claude/settings.json` by
 //! [`AgentConfigurator::apply`]. The merge keeps other hooks and settings; the
 //! previous file is copied to `settings.json.oxide-bak-<timestamp>` first.
+//!
+//! When the installed native executable does not contain the variable name,
+//! the plan is `unsupported`: nothing is read, written, or backed up.
 
 use std::path::{Path, PathBuf};
 
 use serde_json::{Value, json};
 
+use super::capability::{GitBashPathSupport, locate_native_executable, support_in_executable};
 use crate::application::ports::configuration::{
     AgentConfigurator, Clock, ConfigurationError, ConfigurationPlan, ConfigurationStatus, FileStore,
 };
@@ -50,9 +54,17 @@ pub trait ClaudeCliProbe {
     /// Returns [`ConfigurationError::AgentProbe`] when the executable exists
     /// but cannot be started.
     fn identity(&self) -> Result<ClaudeCliIdentity, ConfigurationError>;
+
+    /// Reports whether the installed executable reads `CLAUDE_CODE_GIT_BASH_PATH`.
+    ///
+    /// # Errors
+    /// Returns [`ConfigurationError::AgentProbe`] when the native executable
+    /// exists but cannot be read.
+    fn git_bash_path_support(&self) -> Result<GitBashPathSupport, ConfigurationError>;
 }
 
-/// Runs `claude --version` from the temporary directory.
+/// Runs `claude --version` from the temporary directory and inspects the native
+/// executable on `PATH` without starting it again.
 pub struct InstalledClaudeCli;
 
 impl ClaudeCliProbe for InstalledClaudeCli {
@@ -69,6 +81,17 @@ impl ClaudeCliProbe for InstalledClaudeCli {
             return Ok(ClaudeCliIdentity::Absent);
         };
         Ok(classify_version_output(output.code, &output.stdout))
+    }
+
+    fn git_bash_path_support(&self) -> Result<GitBashPathSupport, ConfigurationError> {
+        let path_var = std::env::var_os("PATH").unwrap_or_default();
+        let Some(executable) = locate_native_executable(&path_var) else {
+            return Ok(GitBashPathSupport::Undetermined);
+        };
+        support_in_executable(&executable).map_err(|error| ConfigurationError::AgentProbe {
+            agent: Agent::Claude.name(),
+            reason: format!("cannot read {}: {error}", executable.display()),
+        })
     }
 }
 
@@ -137,6 +160,13 @@ impl AgentConfigurator for ClaudeConfigurator<'_> {
                     reason: format!("unexpected --version result (exit {code:?})"),
                 });
             }
+        }
+        if self.cli.git_bash_path_support()? == GitBashPathSupport::Unsupported {
+            return Ok(ConfigurationPlan::skipped(
+                Agent::Claude,
+                ConfigurationStatus::Unsupported,
+                "installed Claude Code does not read CLAUDE_CODE_GIT_BASH_PATH; configuration was skipped",
+            ));
         }
         if !self.files.is_file(shell.as_path()) {
             return Err(ConfigurationError::InvalidShell(format!(

@@ -44,28 +44,23 @@ The test record must include each case's command, expected bytes/status, actual 
 
 ## Release audit
 
-Audit the shipped product paths and the extracted candidate, while excluding the historical spec, plan and research pages that explain why the migration occurred. The source-tree result of 2026-12-12 (three migration-only files with hits, all open for their owners) is in [release.md, section 2](release.md#2-product-audit-for-retired-names). Search tracked Rust, PowerShell, fixtures, manifests, help output and package metadata for retired project identifiers (including spelling/case variants), Sill fork/source/clone/download/build instructions, and agent repository or fork pins. Sill references may remain only in explicitly historical research and isolated comparison materials. A match in a product path is a release failure until reviewed and removed.
+Audit the shipped product paths and the extracted candidate, while excluding the historical spec, plan and research pages that explain why the migration occurred. The source-tree result of 2026-12-12 (migration-only files and historical run logs with reviewed hits, open items listed there) is in [release.md, section 2](release.md#2-product-audit-for-retired-names). Search tracked Rust, PowerShell, fixtures, manifests, help output and package metadata for retired project identifiers (including spelling/case variants), Sill fork/source/clone/download/build instructions, and agent repository or fork pins. Sill references may remain only in explicitly historical research and isolated comparison materials. A match in a product path is a release failure until reviewed and removed.
 
-Example source audit from the repository root:
+The audit is `docs/verification/Test-RetiredNames.ps1`, run from the repository root. It scans the product roots and fails on any hit that has no reviewed entry in `docs/verification/retired-names.allowlist.json` (path, pattern, count, reason and owner). It also fails on a stale entry, so the reviewed list stays current:
 
 ```powershell
-$productRoots = @('cli', 'runtime', 'integrations', 'bootstrap', 'Cargo.toml', 'Cargo.lock', 'README.md', 'index.md')
-$productFiles = foreach ($path in $productRoots) {
-    if (Test-Path -LiteralPath $path -PathType Container) {
-        Get-ChildItem -LiteralPath $path -Recurse -File
-    } elseif (Test-Path -LiteralPath $path -PathType Leaf) {
-        Get-Item -LiteralPath $path
-    }
-}
-$retiredA = 'xav' + 'ier[-_ ]?cli'
-$retiredB = '(?i)(^|[^a-z])' + 'rus' + '([^a-z]|$)'
-$retiredC = '(?i)(^|[^a-z])' + 'orca' + '([^a-z]|$)'
-$patterns = @($retiredA, $retiredB, $retiredC, '(?i)sill', '(?i)(github\.com/[^\s"'']+/(codex|sill)|codex.*(fork|repository|checkout))')
-$matches = $productFiles | Select-String -Pattern $patterns -AllMatches
-if ($matches) { $matches | Format-Table Path, LineNumber, Line; throw 'Product audit failed; review every match.' }
+pwsh -NoProfile -File docs/verification/Test-RetiredNames.ps1
+pwsh -NoProfile -File docs/verification/tests/Test-RetiredNames.ps1
 ```
 
-Run an equivalent search over the extracted package after staging. Treat false positives as explicit review entries with path, reason, and owner; do not silently ignore broad match output. Also enumerate the package contents and compare them with the payload manifest so untracked executables and notices cannot be omitted from the audit.
+Audit the extracted candidate package the same way. Stage it into a new, empty folder, which writes `SHA256SUMS.txt` for every staged file, and then audit that folder:
+
+```powershell
+pwsh -NoProfile -File docs/verification/Stage-ReleasePackage.ps1 -OutputDirectory C:\oxide-stage\candidate-<revision>
+pwsh -NoProfile -File docs/verification/Test-RetiredNames.ps1 -PackageDirectory C:\oxide-stage\candidate-<revision>
+```
+
+Staging needs the release build (`cargo +stable build --release --locked --workspace`) and the generated notice bundle. The package lists the executables named in the script and is only as complete as that list; a payload manifest that fixes the list is still pending (Plan Tasks 1 to 4). Treat each false positive as an explicit review entry with path, reason, and owner; never widen a pattern or drop a count to pass.
 
 ## Reproducible Windows workload comparison
 
@@ -87,3 +82,5 @@ If Sill or a toolchain is unavailable, mark that comparison missing. Do not subs
 ## Dependency notices
 
 Generate the shipped third-party notice bundle from the exact locked dependency graph used for the candidate. Include each package name, locked version, source, declared license expression, and the license/notice text distributed with its source package. Include the Brush MIT notice and retain Oxide's own license separately. Fail packaging if a locked package's license expression or license text cannot be determined. Record the Cargo.lock SHA-256 alongside the generated notices. Never use an unpinned latest dependency during release packaging.
+
+Generate the bundle with `pwsh -NoProfile -File docs/verification/Write-ThirdPartyNotices.ps1 -OutputDirectory docs/verification/notices` and test the generator with `pwsh -NoProfile -File docs/verification/tests/Test-ThirdPartyNotices.ps1`. Copyright holders come only from `docs/verification/notices-holders.json`, and each line there must appear verbatim in the locked registry source, or the generator fails. Placeholder holder lines are never invented; packages without a holder in their registry source stay marked as unresolved in the bundle.

@@ -9,6 +9,7 @@ use toml_edit::{DocumentMut, Item};
 
 use super::context::{Context, command, text};
 use super::payload::{Payload, last_line};
+use super::record::{InstallRecord, codex_homes};
 use super::transaction::{self, Transaction};
 use crate::domain::layout::Layout;
 use crate::domain::outcome::StepOutcome;
@@ -36,25 +37,45 @@ impl Agent {
         }
     }
 
-    /// The settings file of this agent beneath a profile directory.
+    /// The settings file of this agent. Claude reads `<home>/.claude`; Codex reads
+    /// `config.toml` in `codex_home`.
     #[must_use]
-    pub fn config_path(self, home: &Path) -> PathBuf {
+    pub fn config_path(self, home: &Path, codex_home: &Path) -> PathBuf {
         match self {
             Agent::Claude => home.join(".claude").join("settings.json"),
-            Agent::Codex => home.join(".codex").join("config.toml"),
+            Agent::Codex => codex_home.join("config.toml"),
         }
     }
 }
 
-const AGENTS: [Agent; 2] = [Agent::Claude, Agent::Codex];
+/// Every agent settings file Oxide may have written, as (agent, root, file). The root is the
+/// directory the file lives under, which bounds the reparse-point check for that file: the
+/// profile for Claude, and each known Codex directory for Codex.
+fn registration_files(
+    cx: &Context<'_>,
+    record: Option<&InstallRecord>,
+) -> Vec<(Agent, PathBuf, PathBuf)> {
+    let mut files = vec![(
+        Agent::Claude,
+        cx.layout.home.clone(),
+        Agent::Claude.config_path(&cx.layout.home, &cx.codex_home),
+    )];
+    for dir in codex_homes(cx, record) {
+        let file = Agent::Codex.config_path(&cx.layout.home, &dir);
+        files.push((Agent::Codex, dir, file));
+    }
+    files
+}
 
 /// Runs `oxide-shell configure <agent> --shell <bash>` with `--dry-run` when `dry` is set.
-/// The profile is `profile`, so a staging directory can receive the write instead.
+/// The profile is `profile` and the Codex directory is `codex_home`, so a staging directory can
+/// receive the write instead of the real files.
 fn report(
     cx: &Context<'_>,
     bin: &Path,
     agent: Agent,
     profile: &Path,
+    codex_home: &Path,
     dry: bool,
 ) -> Result<Value, String> {
     let mut args = vec![
@@ -66,7 +87,7 @@ fn report(
     ];
     if agent == Agent::Codex {
         args.push("--codex-home".to_owned());
-        args.push(profile.join(".codex").display().to_string());
+        args.push(codex_home.display().to_string());
     }
     if dry {
         args.push("--dry-run".to_owned());
@@ -121,7 +142,7 @@ pub fn check(cx: &Context<'_>, agent: Agent) -> Result<StepCheck, String> {
         ));
     };
     let bin = target.bin_dir(&cx.layout);
-    let doc = report(cx, &bin, agent, &cx.layout.home, true)?;
+    let doc = report(cx, &bin, agent, &cx.layout.home, &cx.codex_home, true)?;
     if supported(&doc)? && doc["changed"] == true {
         return Ok(StepCheck::Missing(format!(
             "{} configuration requires an update",
@@ -147,7 +168,8 @@ pub fn configure(
     let payload: Payload = tx.candidate()?.clone();
     let bin = payload.bin_dir(&cx.layout);
     let home = cx.layout.home.clone();
-    let doc = report(cx, &bin, agent, &home, true)?;
+    let codex_home = cx.codex_home.clone();
+    let doc = report(cx, &bin, agent, &home, &codex_home, true)?;
     let status = doc["status"].as_str().unwrap_or_default().to_owned();
     if !supported(&doc)? {
         return Ok(StepOutcome::Skipped(format!(
@@ -161,15 +183,16 @@ pub fn configure(
             agent.name()
         )));
     }
-    let target = agent.config_path(&home);
+    let target = agent.config_path(&home, &codex_home);
     cx.check_path(&target)?;
     let before = cx.digest_if_exists(&target)?;
     let scratch = cx.scratch()?;
-    let staged = agent.config_path(scratch.path());
+    let staged_codex = scratch.path().join("codex-home");
+    let staged = agent.config_path(scratch.path(), &staged_codex);
     if cx.ports.fs.exists(&target) {
         cx.ports.state.copy(&target, &staged, false).map_err(text)?;
     }
-    let applied = report(cx, &bin, agent, scratch.path(), false)?;
+    let applied = report(cx, &bin, agent, scratch.path(), &staged_codex, false)?;
     if !supported(&applied)? || applied["applied"] != true {
         return Err(format!("{} support changed during staging", agent.name()));
     }
@@ -217,8 +240,9 @@ pub fn verify(cx: &Context<'_>, tx: &Transaction<'_, '_>) -> Result<StepOutcome,
 /// # Errors
 /// Returns a message when the step cannot be evaluated or applied.
 pub fn uninstall_check(cx: &Context<'_>) -> Result<StepCheck, String> {
-    for agent in AGENTS {
-        if read_registration(cx, agent)?.is_some() {
+    let record = InstallRecord::load(cx)?;
+    for (agent, _, target) in registration_files(cx, record.as_ref()) {
+        if read_registration(cx, agent, &target)?.is_some() {
             return Ok(StepCheck::Missing(format!(
                 "{} still registers Oxide",
                 agent.name()
@@ -230,18 +254,29 @@ pub fn uninstall_check(cx: &Context<'_>) -> Result<StepCheck, String> {
 
 /// Uninstall: removes only Oxide's shell selection and hook from each agent's settings.
 ///
-/// Other keys, hooks and formatting of the user's file are not changed.
+/// Codex is cleaned in every Codex directory an install recorded, even when `CODEX_HOME` has
+/// changed since. Other keys and hooks are not changed. A Codex file keeps its formatting; a
+/// Claude settings file is written back as indented JSON with its key order kept.
 ///
 /// # Errors
 /// Returns a message when a settings file cannot be parsed or written.
 pub fn uninstall(cx: &Context<'_>) -> Result<StepOutcome, String> {
-    let mut removed = Vec::new();
-    for agent in AGENTS {
-        let target = agent.config_path(&cx.layout.home);
-        if let Some(content) = read_registration(cx, agent)? {
-            cx.check_path(&target)?;
+    let record = InstallRecord::load(cx)?;
+    let mut removed: Vec<&str> = Vec::new();
+    for (agent, root, target) in registration_files(cx, record.as_ref()) {
+        if let Some(content) = read_registration(cx, agent, &target)? {
+            // A file under the profile is checked from the profile, so a reparse point at
+            // `~/.codex` itself is refused, as it is during install.
+            let root = if target.starts_with(&cx.layout.home) {
+                &cx.layout.home
+            } else {
+                &root
+            };
+            cx.ports.state.check_path(root, &target).map_err(text)?;
             cx.ports.state.write(&target, &content).map_err(text)?;
-            removed.push(agent.name());
+            if !removed.contains(&agent.name()) {
+                removed.push(agent.name());
+            }
         }
     }
     if removed.is_empty() {
@@ -255,9 +290,12 @@ pub fn uninstall(cx: &Context<'_>) -> Result<StepOutcome, String> {
 
 /// Reads an agent settings file and returns its content with Oxide's registration removed,
 /// or `None` when there is nothing to remove.
-fn read_registration(cx: &Context<'_>, agent: Agent) -> Result<Option<String>, String> {
-    let target = agent.config_path(&cx.layout.home);
-    let Some(content) = cx.ports.state.read(&target).map_err(text)? else {
+fn read_registration(
+    cx: &Context<'_>,
+    agent: Agent,
+    target: &Path,
+) -> Result<Option<String>, String> {
+    let Some(content) = cx.ports.state.read(target).map_err(text)? else {
         return Ok(None);
     };
     match agent {

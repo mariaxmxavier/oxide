@@ -2,8 +2,8 @@
 //! the commit point and removal of the active release.
 
 use super::context::{Context, text};
-use super::env;
-use super::payload;
+use super::payload::{self, Payload};
+use super::pending;
 use super::record::InstallRecord;
 use super::transaction::{self, Transaction};
 use crate::domain::layout::OXIDE_SHELL;
@@ -130,7 +130,10 @@ pub fn record_check(cx: &Context<'_>) -> Result<StepCheck, String> {
 pub fn record(cx: &Context<'_>, tx: &Transaction<'_, '_>) -> Result<StepOutcome, String> {
     let candidate = tx.candidate()?.clone();
     let previous = InstallRecord::load(cx)?;
-    InstallRecord::for_release(candidate.clone(), previous.as_ref()).save(cx)?;
+    let mut next = InstallRecord::for_release(candidate.clone(), previous.as_ref());
+    // Remember the Codex directory this install configures, so later runs can still find it.
+    next.codex_homes.insert(cx.codex_home.clone());
+    next.save(cx)?;
     Ok(StepOutcome::Ok(format!(
         "active runtime is {}",
         candidate.id
@@ -192,61 +195,82 @@ pub fn commit_check(cx: &Context<'_>) -> Result<StepCheck, String> {
     Ok(StepCheck::Satisfied)
 }
 
-/// Commit point: removes the journal once every activation step has succeeded, then removes
-/// the superseded release. A failure to remove the old release is a warning, because the new
-/// release is already active.
+/// Commit point: ends the journal once every activation step has succeeded, then sweeps the
+/// pending releases.
+///
+/// The superseded release is listed as pending before the journal is removed, so an interruption
+/// at any point cannot leak it. The sweep then removes every pending release that nothing names
+/// any more, which includes the superseded release when no agent or environment still points at
+/// it. A release that is still named stays listed and is reported as a warning.
 ///
 /// # Errors
-/// Returns a message when the journal cannot be removed.
+/// Returns a message when the journal or the pending list cannot be read or written.
 pub fn commit(cx: &Context<'_>) -> Result<StepOutcome, String> {
-    let Some(journal) = transaction::commit(cx)? else {
-        return Ok(StepOutcome::Skipped("no install to commit".to_owned()));
+    let journal = transaction::load(cx)?;
+    let previous = match &journal {
+        Some(journal) => superseded(journal)?,
+        None => None,
     };
+    if let Some(previous) = &previous {
+        pending::retain(cx, previous)?;
+    }
+    let committed = transaction::commit(cx)?;
+
+    let active = InstallRecord::load(cx)?.map(|record| record.active);
+    let sweep = pending::sweep(cx, active.as_ref())?;
+    let mut parts = Vec::new();
+    if let Some(journal) = &committed
+        && !journal.changes.is_empty()
+        && let Some(candidate) = &journal.candidate
+    {
+        parts.push(format!("committed {}", candidate.id));
+    }
+    parts.extend(
+        sweep
+            .removed
+            .iter()
+            .map(|id| format!("removed superseded release {id}")),
+    );
+
+    if !sweep.kept.is_empty() {
+        parts.extend(sweep.kept);
+        return Ok(StepOutcome::Warn(parts.join("; ")));
+    }
+    if !parts.is_empty() {
+        return Ok(StepOutcome::Ok(parts.join("; ")));
+    }
+    Ok(match &committed {
+        Some(journal) => StepOutcome::Skipped(format!(
+            "{} already active",
+            journal.candidate.as_ref().map_or("", |c| c.id.as_str())
+        )),
+        None => StepOutcome::Skipped("no install to commit".to_owned()),
+    })
+}
+
+/// The release an install supersedes: the active release of the record that was in place when
+/// the journal began, unless it is the candidate itself.
+fn superseded(journal: &transaction::Journal) -> Result<Option<Payload>, String> {
     let candidate = journal
         .candidate
+        .as_ref()
         .ok_or_else(|| "transaction has no candidate release".to_owned())?;
-    let previous = journal
+    Ok(journal
         .record_before
         .as_deref()
         .and_then(|text| InstallRecord::parse(text).ok())
         .map(|record| record.active)
-        .filter(|previous| previous.id != candidate.id);
-    if let Some(previous) = previous {
-        // An agent that was skipped this run, or an environment left alone under overrides,
-        // can still point at the old release.
-        if env::referenced(cx, &previous.dir(&cx.layout)) {
-            return Ok(StepOutcome::Warn(format!(
-                "committed {}; previous release {} kept because it is still referenced",
-                candidate.id, previous.id
-            )));
-        }
-        if let Err(reason) = previous.remove(cx) {
-            return Ok(StepOutcome::Warn(format!(
-                "previous release {} kept: {reason}",
-                previous.id
-            )));
-        }
-        return Ok(StepOutcome::Ok(format!(
-            "committed {}; removed previous release {}",
-            candidate.id, previous.id
-        )));
-    }
-    if journal.changes.is_empty() {
-        return Ok(StepOutcome::Skipped(format!(
-            "{} already active",
-            candidate.id
-        )));
-    }
-    Ok(StepOutcome::Ok(format!("committed {}", candidate.id)))
+        .filter(|previous| previous.id != candidate.id))
 }
 
-/// Uninstall check: no install record and no hook helper remain.
+/// Uninstall check: no install record, no hook helper and no pending release remains.
 ///
 /// # Errors
 /// Returns a message when the step cannot be evaluated or applied.
 pub fn release_uninstall_check(cx: &Context<'_>) -> Result<StepCheck, String> {
-    let present =
-        InstallRecord::load(cx)?.is_some() || cx.ports.fs.exists(&cx.layout.hook_helper());
+    let present = InstallRecord::load(cx)?.is_some()
+        || cx.ports.fs.exists(&cx.layout.hook_helper())
+        || !pending::load(cx)?.is_empty();
     Ok(if present {
         StepCheck::Missing("an installed runtime release remains".to_owned())
     } else {
@@ -254,10 +278,14 @@ pub fn release_uninstall_check(cx: &Context<'_>) -> Result<StepCheck, String> {
     })
 }
 
-/// Uninstall: removes the recorded release's files, the hook helper and finally the record.
+/// Uninstall: removes the recorded release's files, the hook helper and finally the record,
+/// then removes every pending release that nothing names any more.
 ///
-/// Files whose contents changed since the install are kept and reported. The record is
-/// removed last, so an interrupted uninstall is completed by running it again.
+/// The hook helper is removed only when it is provably Oxide's: its digest equals the helper of
+/// the recorded release or of a pending release. Without an install record nothing else proves
+/// ownership, so the helper is kept and reported. Files whose contents changed since the install
+/// are kept and reported. The record is removed last, so an interrupted uninstall is completed by
+/// running it again.
 ///
 /// # Errors
 /// Returns a message when a recorded file cannot be removed.
@@ -266,32 +294,50 @@ pub fn release_uninstall(cx: &Context<'_>) -> Result<StepOutcome, String> {
     let helper = cx.layout.hook_helper();
     let mut kept = Vec::new();
     let record = InstallRecord::load(cx)?;
+    let pending_releases = pending::load(cx)?;
     cx.check_path(&helper)?;
     let current = cx.digest_if_exists(&helper)?;
-    let owned_helper = match &record {
-        Some(record) => record.active.helper_digest().map(str::to_owned),
-        None => current.clone(),
-    };
-    if current.is_some() && current == owned_helper {
-        fs.remove_file(&helper).map_err(text)?;
-    } else if current.is_some() {
-        kept.push(format!("{OXIDE_SHELL} was modified and is kept"));
+    let owned: Vec<&str> = record
+        .iter()
+        .map(|record| &record.active)
+        .chain(pending_releases.iter())
+        .filter_map(Payload::helper_digest)
+        .collect();
+    if let Some(digest) = &current {
+        if owned.contains(&digest.as_str()) {
+            fs.remove_file(&helper).map_err(text)?;
+        } else if record.is_some() {
+            kept.push(format!("{OXIDE_SHELL} was modified and is kept"));
+        } else {
+            kept.push(format!(
+                "{OXIDE_SHELL} is not provably Oxide's (no install record names it) and is kept"
+            ));
+        }
     }
     if let Some(record) = &record {
         record.active.remove(cx)?;
         cx.check_path(&cx.layout.install_record())?;
         fs.remove_file(&cx.layout.install_record()).map_err(text)?;
     }
+    let sweep = pending::sweep(cx, None)?;
     let state = cx.ports.state;
     state.prune(&cx.layout.bin_dir()).map_err(text)?;
     state.prune(&cx.layout.releases_dir()).map_err(text)?;
-    let removed = record.map_or_else(
+    let mut parts = vec![record.map_or_else(
         || "no recorded release".to_owned(),
         |record| format!("removed {}", record.active.id),
+    )];
+    parts.extend(
+        sweep
+            .removed
+            .iter()
+            .map(|id| format!("removed retained release {id}")),
     );
+    kept.extend(sweep.kept);
     if kept.is_empty() {
-        Ok(StepOutcome::Ok(removed))
+        Ok(StepOutcome::Ok(parts.join("; ")))
     } else {
-        Ok(StepOutcome::Warn(format!("{removed}; {}", kept.join("; "))))
+        parts.extend(kept);
+        Ok(StepOutcome::Warn(parts.join("; ")))
     }
 }

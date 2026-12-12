@@ -115,6 +115,78 @@ function Get-CrateLicenseFiles {
     return $files
 }
 
+function Get-TextBytesSha256 {
+    <#
+    .SYNOPSIS
+    SHA-256 of generated notice text, encoded as UTF-8 without a byte order mark.
+    #>
+    param([Parameter(Mandatory)][string] $Text)
+    $hash = [System.Security.Cryptography.SHA256]::HashData([System.Text.Encoding]::UTF8.GetBytes($Text))
+    return ([System.BitConverter]::ToString($hash) -replace '-', '').ToLowerInvariant()
+}
+
+function Get-EntryContent {
+    <#
+    .SYNOPSIS
+    Generated text of a plan entry, or $null when the entry is a copy of a source file.
+    #>
+    param([Parameter(Mandatory)] $Entry)
+    if ($Entry.PSObject.Properties['Content']) { return $Entry.Content }
+    return $null
+}
+
+function Read-HolderEvidence {
+    <#
+    .SYNOPSIS
+    Loads the reviewed holder evidence file, keyed by "name version id". Returns an empty map when no path is given.
+    Each entry names a registry source file and the copyright lines that must appear in it verbatim.
+    #>
+    param([string] $Path)
+    $map = @{}
+    if (-not $Path) { return $map }
+    if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) { throw "Holder evidence file is missing: $Path" }
+    $document = Get-Content -LiteralPath $Path -Raw | ConvertFrom-Json
+    foreach ($item in @($document.holders)) {
+        $key = "$($item.package) $($item.version) $($item.id)"
+        if ($map.ContainsKey($key)) { throw "Duplicate holder evidence: $key" }
+        if (-not $item.file -or @($item.lines).Count -eq 0) { throw "Holder evidence for $key names no file or no lines." }
+        $map[$key] = [pscustomobject]@{ File = [string]$item.file; Lines = [string[]]@($item.lines) }
+    }
+    return $map
+}
+
+function New-HolderNoticeText {
+    <#
+    .SYNOPSIS
+    Replaces the placeholder copyright line of a canonical MIT text with holder lines that appear verbatim in the
+    package's registry source. Throws when the file is outside the package or a line is not found. Never invents a holder.
+    #>
+    param(
+        [Parameter(Mandatory)][string] $SpdxPath,
+        [Parameter(Mandatory)] $Evidence,
+        [Parameter(Mandatory)][string] $PackageRoot
+    )
+    $packageFull = [System.IO.Path]::GetFullPath($PackageRoot).TrimEnd('\', '/') + [System.IO.Path]::DirectorySeparatorChar
+    $crateFile = [System.IO.Path]::GetFullPath((Join-Path $PackageRoot $Evidence.File))
+    if (-not $crateFile.StartsWith($packageFull, [System.StringComparison]::OrdinalIgnoreCase)) {
+        throw "holder evidence file is outside the package source: $($Evidence.File)"
+    }
+    if (-not (Test-Path -LiteralPath $crateFile -PathType Leaf)) {
+        throw "holder evidence file is missing from the registry source: $($Evidence.File)"
+    }
+    $crateText = [System.IO.File]::ReadAllText($crateFile, [System.Text.Encoding]::UTF8) -replace "`r`n", "`n"
+    foreach ($line in $Evidence.Lines) {
+        if (-not $crateText.Contains($line)) { throw "holder line not found verbatim in $($Evidence.File): $line" }
+    }
+    $spdxText = [System.IO.File]::ReadAllText($SpdxPath, [System.Text.Encoding]::UTF8) -replace "`r`n", "`n"
+    $placeholder = 'Copyright (c) <year> <copyright holders>'
+    $placeholderCount = ([regex]::Matches($spdxText, [regex]::Escape($placeholder))).Count
+    if ($placeholderCount -ne 1) {
+        throw "canonical MIT text must contain the placeholder line exactly once (found $placeholderCount): $SpdxPath"
+    }
+    return $spdxText.Replace($placeholder, ($Evidence.Lines -join "`n"))
+}
+
 function New-NoticePlan {
     <#
     .SYNOPSIS
@@ -123,8 +195,11 @@ function New-NoticePlan {
     #>
     param(
         [Parameter(Mandatory)][string] $RepoRoot,
-        [Parameter(Mandatory)][string] $SpdxDirectory
+        [Parameter(Mandatory)][string] $SpdxDirectory,
+        [string] $HolderEvidencePath
     )
+    $holderEvidence = Read-HolderEvidence -Path $HolderEvidencePath
+    $usedHolderKeys = @{}
     $lockPath = Join-Path $RepoRoot 'Cargo.lock'
     if (-not (Test-Path -LiteralPath $lockPath -PathType Leaf)) { throw "Cargo.lock not found at $lockPath." }
     $lockText = [System.IO.File]::ReadAllText($lockPath)
@@ -195,12 +270,28 @@ function New-NoticePlan {
                     if (-not $declared) { throw 'no license file and no declared license expression.' }
                     foreach ($id in (Get-SpdxLicenseIds -Expression $declared)) {
                         $spdx = Get-VerifiedSpdxText -Manifest $manifest -SpdxDirectory $SpdxDirectory -Id $id
-                        $entries.Add([pscustomobject]@{
-                            Package = $lockPackage.name; Version = $lockPackage.version; Origin = 'registry'
-                            Declared = $declared; TextSource = "canonical SPDX $id (rev $($spdx.Revision.Substring(0, 12)))"
-                            SourcePath = $spdx.Path; SourceFile = "spdx/$id.txt"
-                            Placeholders = ($id -in 'MIT', 'MIT-0', 'BSD-2-Clause', 'BSD-3-Clause', 'ISC')
-                        })
+                        $isPlaceholder = ($id -in 'MIT', 'MIT-0', 'BSD-2-Clause', 'BSD-3-Clause', 'ISC')
+                        $holderKey = "$($lockPackage.name) $($lockPackage.version) $id"
+                        if ($isPlaceholder -and $holderEvidence.ContainsKey($holderKey)) {
+                            # The holder line comes only from the registry source, and only if it is found there verbatim.
+                            $evidence = $holderEvidence[$holderKey]
+                            $usedHolderKeys[$holderKey] = $true
+                            $entries.Add([pscustomobject]@{
+                                Package = $lockPackage.name; Version = $lockPackage.version; Origin = 'registry'
+                                Declared = $declared; TextSource = "canonical SPDX $id, holder line from crate source"
+                                SourcePath = $spdx.Path; SourceFile = "spdx/$id.txt; holder lines from $($evidence.File)"
+                                Placeholders = $false
+                                Content = (New-HolderNoticeText -SpdxPath $spdx.Path -Evidence $evidence -PackageRoot $packageRoot)
+                            })
+                        }
+                        else {
+                            $entries.Add([pscustomobject]@{
+                                Package = $lockPackage.name; Version = $lockPackage.version; Origin = 'registry'
+                                Declared = $declared; TextSource = "canonical SPDX $id (rev $($spdx.Revision.Substring(0, 12)))"
+                                SourcePath = $spdx.Path; SourceFile = "spdx/$id.txt"
+                                Placeholders = $isPlaceholder; Content = $null
+                            })
+                        }
                     }
                 }
             }
@@ -213,12 +304,21 @@ function New-NoticePlan {
         }
     }
 
+    foreach ($holderKey in $holderEvidence.Keys) {
+        if (-not $usedHolderKeys.ContainsKey($holderKey)) {
+            $errors.Add("holder evidence matches no placeholder text in this plan: $holderKey")
+        }
+    }
+
     if ($errors.Count -gt 0) {
         throw ("Cannot produce complete notices for $($errors.Count) package(s):`n" + ($errors -join "`n"))
     }
 
     foreach ($entry in $entries) {
-        $entry | Add-Member -NotePropertyName Sha256 -NotePropertyValue ((Get-FileHash -LiteralPath $entry.SourcePath -Algorithm SHA256).Hash.ToLowerInvariant())
+        $content = Get-EntryContent -Entry $entry
+        $hash = if ($null -ne $content) { Get-TextBytesSha256 -Text $content }
+            else { Get-NormalizedSha256 -Path $entry.SourcePath }
+        $entry | Add-Member -NotePropertyName Sha256 -NotePropertyValue $hash
     }
 
     return [pscustomobject]@{
@@ -243,8 +343,15 @@ function Write-NoticeBundle {
     )
     $licenseDirectory = Join-Path $OutputDirectory 'licenses'
     foreach ($entry in $Plan.Entries) {
+        $content = Get-EntryContent -Entry $entry
+        if ($null -ne $content) {
+            if ((Get-TextBytesSha256 -Text $content) -ne $entry.Sha256) {
+                throw "Generated notice text changed after planning: $($entry.Package) $($entry.Version)"
+            }
+            continue
+        }
         if (-not (Test-Path -LiteralPath $entry.SourcePath -PathType Leaf)) { throw "License source disappeared: $($entry.SourcePath)" }
-        if ((Get-FileHash -LiteralPath $entry.SourcePath -Algorithm SHA256).Hash.ToLowerInvariant() -ne $entry.Sha256) {
+        if ((Get-NormalizedSha256 -Path $entry.SourcePath) -ne $entry.Sha256) {
             throw "License source changed after planning: $($entry.SourcePath)"
         }
     }
@@ -255,13 +362,18 @@ function Write-NoticeBundle {
         if ($written.ContainsKey($entry.Sha256)) { continue }
         $destination = Join-Path $licenseDirectory "$($entry.Sha256).txt"
         $temporary = "$destination.tmp"
-        Copy-Item -LiteralPath $entry.SourcePath -Destination $temporary -Force
+        # Stored text is LF-normalized, so the name (its SHA-256) matches the bytes git keeps under eol=lf.
+        $content = Get-EntryContent -Entry $entry
+        $text = if ($null -ne $content) { $content }
+            else { [System.IO.File]::ReadAllText($entry.SourcePath, [System.Text.Encoding]::UTF8) -replace "`r`n", "`n" }
+        [System.IO.File]::WriteAllText($temporary, $text, [System.Text.UTF8Encoding]::new($false))
         Move-Item -LiteralPath $temporary -Destination $destination -Force
         $written[$entry.Sha256] = $true
     }
 
     $placeholderPackages = @($Plan.Entries | Where-Object { $_.Placeholders } | ForEach-Object { "$($_.Package) $($_.Version)" } | Sort-Object -Unique)
     $canonicalCount = @($Plan.Entries | Where-Object { $_.TextSource -like 'canonical SPDX*' }).Count
+    $holderCount = @($Plan.Entries | Where-Object { $_.TextSource -like '*holder line from crate source' }).Count
     $crateCount = @($Plan.Entries | Where-Object { $_.TextSource -eq 'crate source file' }).Count
     $firstPartyCount = @($Plan.Entries | Where-Object { $_.Origin -eq 'first-party' }).Count
     $packageCountWithEntries = @($Plan.Entries | ForEach-Object { "$($_.Package) $($_.Version)" } | Sort-Object -Unique).Count
@@ -276,8 +388,10 @@ function Write-NoticeBundle {
     $lines.Add("- **canonical SPDX** ($canonicalCount rows): the package ships no license file, so the canonical text of each identifier in its declared expression is used. Vendored from SPDX license-list-data at ``$($Plan.SpdxRevision)`` (see ``docs/verification/spdx/manifest.json``), SHA-256 verified before use.")
     $lines.Add("- **first-party** ($firstPartyCount rows): the repository ``LICENSE`` file, for workspace crates.")
     $lines.Add('')
+    $lines.Add("Copyright holders: $holderCount canonical MIT rows have the placeholder line ``Copyright (c) <year> <copyright holders>`` replaced by copyright lines that appear verbatim in that package's registry source (evidence in ``docs/verification/notices-holders.json``). No holder was supplied or invented for any other row.")
+    $lines.Add('')
     if ($placeholderPackages.Count -gt 0) {
-        $lines.Add("Copyright-holder placeholders in the canonical SPDX texts were left as published (for example ``<year> <copyright holders>``). No holder was supplied by these packages and none was invented. Affected packages: $($placeholderPackages -join ', ').")
+        $lines.Add("Still unresolved: the placeholder line was left as published for these packages, because their registry source names no copyright holder: $($placeholderPackages -join ', '). Each needs a holder from its owner before release.")
         $lines.Add('')
     }
     foreach ($warning in $Plan.Warnings) { $lines.Add("Warning: $warning"); $lines.Add('') }
@@ -289,7 +403,8 @@ function Write-NoticeBundle {
 
     $table = Join-Path $OutputDirectory 'THIRD_PARTY_NOTICES.md'
     $temporaryTable = "$table.tmp"
-    Set-Content -LiteralPath $temporaryTable -Value $lines.ToArray() -Encoding utf8
+    # LF endings, as git stores the file (eol=lf), so a recorded table hash survives a checkout.
+    [System.IO.File]::WriteAllText($temporaryTable, (($lines -join "`n") + "`n"), [System.Text.UTF8Encoding]::new($false))
     Move-Item -LiteralPath $temporaryTable -Destination $table -Force
 
     foreach ($file in @(Get-ChildItem -LiteralPath $licenseDirectory -File -Filter '*.txt')) {
@@ -315,7 +430,7 @@ function Assert-NoticeBundle {
     foreach ($entry in $Plan.Entries) {
         $licensePath = Join-Path $OutputDirectory "licenses/$($entry.Sha256).txt"
         if (-not (Test-Path -LiteralPath $licensePath -PathType Leaf)) { throw "Bundle is missing $licensePath" }
-        if ((Get-FileHash -LiteralPath $licensePath -Algorithm SHA256).Hash.ToLowerInvariant() -ne $entry.Sha256) {
+        if ((Get-NormalizedSha256 -Path $licensePath) -ne $entry.Sha256) {
             throw "Bundle license file has the wrong hash: $licensePath"
         }
         if (-not $tableText.Contains("licenses/$($entry.Sha256).txt")) { throw "Table does not reference $($entry.Sha256)" }

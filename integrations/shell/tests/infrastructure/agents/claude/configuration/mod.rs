@@ -69,7 +69,14 @@ impl ClaudeCliProbe for FakeCli {
             reason: reason.to_owned(),
         })
     }
+
+    /// The default fake executable names the variable, so existing outcomes are unchanged.
+    fn git_bash_path_support(&self) -> Result<GitBashPathSupport, ConfigurationError> {
+        Ok(GitBashPathSupport::Supported)
+    }
 }
+
+mod git_bash_support;
 
 /// Shell probe that either confirms the pinned Brush build or fails to run.
 struct FakeShell {

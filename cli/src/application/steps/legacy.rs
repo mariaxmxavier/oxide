@@ -12,6 +12,7 @@ use serde_json::Value;
 
 use super::context::{Context, text};
 use super::env;
+use super::record::{InstallRecord, codex_homes};
 use crate::domain::outcome::StepOutcome;
 use crate::domain::plan::StepCheck;
 
@@ -29,12 +30,16 @@ fn legacy_paths(cx: &Context<'_>) -> Vec<PathBuf> {
     paths
 }
 
-/// Settings files that may carry retired hook registrations.
-fn hook_files(cx: &Context<'_>) -> [PathBuf; 2] {
-    [
-        cx.layout.home.join(".claude").join("settings.json"),
-        cx.layout.home.join(".codex").join("hooks.json"),
-    ]
+/// Settings files that may carry retired hook registrations: the Claude settings of the profile
+/// and the Codex `hooks.json` of every known Codex directory.
+fn hook_files(cx: &Context<'_>, record: Option<&InstallRecord>) -> Vec<PathBuf> {
+    let mut files = vec![cx.layout.home.join(".claude").join("settings.json")];
+    files.extend(
+        codex_homes(cx, record)
+            .into_iter()
+            .map(|dir| dir.join("hooks.json")),
+    );
+    files
 }
 
 /// Status check: no legacy asset or registration remains.
@@ -49,7 +54,8 @@ pub fn check(cx: &Context<'_>) -> Result<StepCheck, String> {
             path.display()
         )));
     }
-    for file in hook_files(cx) {
+    let record = InstallRecord::load(cx)?;
+    for file in hook_files(cx, record.as_ref()) {
         if let Some(content) = cx.ports.state.read(&file).map_err(text)?
             && strip_legacy_hooks(&content)?.is_some()
         {
@@ -84,7 +90,8 @@ pub fn retire(cx: &Context<'_>) -> Result<StepOutcome, String> {
             removed += 1;
         }
     }
-    for file in hook_files(cx) {
+    let record = InstallRecord::load(cx)?;
+    for file in hook_files(cx, record.as_ref()) {
         let outcome = cx
             .ports
             .state
@@ -216,6 +223,14 @@ mod tests {
         assert!(after.contains("\"model\": \"keep\""));
         assert_eq!(after.matches("\"matcher\"").count(), 1);
         assert!(strip_legacy_hooks(&after)?.is_none());
+        Ok(())
+    }
+
+    #[test]
+    fn rewriting_keeps_the_order_of_the_user_keys() -> Result<(), String> {
+        let before = r#"{"zeta":1,"hooks":{"PreToolUse":[{"hooks":[{"command":"oxide-rtk.exe"}]}]},"alpha":2}"#;
+        let after = strip_legacy_hooks(before)?.ok_or("expected a change")?;
+        assert_eq!(after, "{\n  \"zeta\": 1,\n  \"alpha\": 2\n}\n");
         Ok(())
     }
 

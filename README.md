@@ -62,15 +62,19 @@ oxide-shell configure claude --shell <path> [--dry-run] [--log-dir <dir>] [--no-
 oxide-shell configure codex  --shell <path> [--codex-home <dir>] [--dry-run] [--log-dir <dir>] [--no-log]
 ```
 
-`--home` and `--local-app-data` redirect every path Oxide owns into a separate root. With either option, the installer does not change the persistent user environment or any agent configuration. `--force` runs each install step even when its check is satisfied.
+`CODEX_HOME`, when set, selects the Codex configuration directory; `--home` ignores it and uses `<dir>\.codex`. `--home` and `--local-app-data` redirect every path Oxide owns into a separate root. With either option, the installer does not change the persistent user environment or any agent configuration. `--force` runs each install step even when its check is satisfied.
 
 `uninstall` removes only files and registrations that Oxide created. It restores backed-up environment values and removes the Codex `[windows] shell_path` entry only when that entry names an Oxide-owned shell. Unrelated executables, user hooks, user settings, and historical logs are kept.
 
 `oxide-shell verify` runs the explicit `--shell` path through the Brush verification contract and does not discover agents.
 
+## Script line endings
+
+Oxide does not convert line endings in script files. A script saved with CRLF keeps the CR before each LF, as GNU bash on Linux does. The CR is not a shell delimiter, so it stays part of the last word on each line. For example, the CRLF line `printf '[%s]\n' "$1"` passes the value `café\r` to `printf`, and the output is `[café\r]`. The runtime contract test `crlf_script_file_keeps_a_trailing_cr_in_its_final_word` asserts this for both `bash` and `sh`. Scripts that must behave the same on Linux and Windows should use LF line endings.
+
 ## Trace and logs
 
-Set `OXIDE_TRACE_PATH` to a JSONL file to enable invocation tracing. The default record policy includes only `schema_version`, `ts`, `component`, `event`, `pid`, and, for exit events, `exit_code`. Command-line arguments, environment values, and working directories are not recorded by default. Simultaneous appends from two processes to one file are a required test that is still open (TODO.md).
+Set `OXIDE_TRACE_PATH` to a JSONL file to enable invocation tracing. The default record policy includes only `schema_version`, `ts`, `component`, `event`, `pid`, and, for exit events, `exit_code`. Command-line arguments, environment values, and working directories are not recorded by default. The runtime contract test `concurrent_trace_has_complete_versioned_records_without_argument_or_env_values` checks that two processes appending to one file leave complete records.
 
 - Flat shell invocations: `~/.oxide/logs/shell/oxide/invocations.jsonl`
 - Per-agent-session invocations: `~/.oxide/logs/sessions/<agent>/<session-id>/`

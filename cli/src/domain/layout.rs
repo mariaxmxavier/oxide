@@ -57,6 +57,13 @@ impl Layout {
         self.oxide_dir().join("install-transaction.json")
     }
 
+    /// `<home>/.oxide/pending-releases.json`: releases kept back from removal because something
+    /// still named them. Removed by the next commit or uninstall once nothing names them.
+    #[must_use]
+    pub fn pending_releases(&self) -> PathBuf {
+        self.oxide_dir().join("pending-releases.json")
+    }
+
     /// `<home>/.oxide/install.lock`: the lock that serialises mutating operations.
     #[must_use]
     pub fn lock_file(&self) -> PathBuf {

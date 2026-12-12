@@ -2,6 +2,8 @@
 //! Oxide changed. Written atomically; the transaction journal restores the previous text.
 
 use std::collections::BTreeMap;
+use std::collections::BTreeSet;
+use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
 
@@ -24,16 +26,22 @@ pub struct InstallRecord {
     /// Prior value by variable name, kept from the first activation. `None` means absent.
     #[serde(default)]
     pub environment: BTreeMap<String, Option<String>>,
+    /// Codex directories that Oxide configured, kept so uninstall and the release checks still
+    /// reach them after `CODEX_HOME` changes.
+    #[serde(default)]
+    pub codex_homes: BTreeSet<PathBuf>,
 }
 
 impl InstallRecord {
-    /// Builds a record for `active`, keeping the prior environment of an earlier record.
+    /// Builds a record for `active`, keeping the prior environment and Codex directories of an
+    /// earlier record.
     #[must_use]
     pub fn for_release(active: Payload, previous: Option<&Self>) -> Self {
         Self {
             schema: SCHEMA,
             active,
             environment: previous.map_or_else(BTreeMap::new, |record| record.environment.clone()),
+            codex_homes: previous.map_or_else(BTreeSet::new, |record| record.codex_homes.clone()),
         }
     }
 
@@ -82,4 +90,21 @@ impl InstallRecord {
             .write(&cx.layout.install_record(), &content)
             .map_err(text)
     }
+}
+
+/// Codex directories whose configuration may name a release or an Oxide hook: every directory
+/// an earlier install recorded, the default `<home>/.codex` and the current `CODEX_HOME`.
+/// Duplicates are removed. The default is always included because installs made before the
+/// record listed Codex directories wrote there, whatever `CODEX_HOME` said.
+#[must_use]
+pub fn codex_homes(cx: &Context<'_>, record: Option<&InstallRecord>) -> Vec<PathBuf> {
+    let mut homes: Vec<PathBuf> = record.map_or_else(Vec::new, |record| {
+        record.codex_homes.iter().cloned().collect()
+    });
+    for dir in [cx.layout.home.join(".codex"), cx.codex_home.clone()] {
+        if !homes.contains(&dir) {
+            homes.push(dir);
+        }
+    }
+    homes
 }

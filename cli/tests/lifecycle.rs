@@ -553,6 +553,10 @@ impl Rig {
         self.home.join(".codex").join("config.toml")
     }
 
+    fn pending_file(&self) -> PathBuf {
+        self.home.join(".oxide").join("pending-releases.json")
+    }
+
     fn installation_log(&self) -> PathBuf {
         self.home
             .join(".oxide")
@@ -592,6 +596,105 @@ fn without_logs(files: BTreeMap<PathBuf, Vec<u8>>) -> BTreeMap<PathBuf, Vec<u8>>
                 && path.file_name().is_none_or(|name| name != "install.lock")
         })
         .collect()
+}
+
+/// Settings the user wrote before Oxide ran: a model choice and one unrelated hook.
+const USER_SETTINGS: &str = r#"{"model":"keep","hooks":{"PreToolUse":[{"matcher":"Bash","hooks":[{"type":"command","command":"C:/tools/user.exe"}]}]}}"#;
+
+/// A Codex hooks file with one user hook and one retired `oxide-rtk.exe` hook.
+const CODEX_HOOKS: &str = r#"{"hooks":{"PreToolUse":[{"matcher":"Bash","hooks":[{"type":"command","command":"C:/tools/user.exe"}]},{"matcher":"Bash","hooks":[{"type":"command","command":"C:/Users/a/.oxide/bin/oxide-rtk.exe hook codex"}]}]}}"#;
+
+/// The unrelated hook group that both fixtures above register.
+fn user_hook_group() -> serde_json::Value {
+    serde_json::json!({"matcher": "Bash", "hooks": [{"type": "command", "command": "C:/tools/user.exe"}]})
+}
+
+impl Rig {
+    /// The unrelated `rtk.exe` an independent tool keeps under `~/.oxide/bin`.
+    fn tool_path(&self) -> PathBuf {
+        self.home.join(".oxide").join("bin").join("rtk.exe")
+    }
+
+    /// The user backup folder that Oxide writes configuration backups into.
+    fn backups_dir(&self) -> PathBuf {
+        self.local_app_data.join("Oxide").join("backups")
+    }
+
+    /// The Codex hooks file of the default Codex home.
+    fn codex_hooks(&self) -> PathBuf {
+        self.home.join(".codex").join("hooks.json")
+    }
+}
+
+/// Checks that the Claude settings still hold the user's model and hook group.
+fn ensure_user_claude_settings(rig: &Rig) -> TestResult {
+    let doc: serde_json::Value = serde_json::from_str(&fs::read_to_string(rig.settings())?)?;
+    ensure(doc["model"] == "keep", "the user's model setting was lost")?;
+    let groups = doc
+        .pointer("/hooks/PreToolUse")
+        .and_then(serde_json::Value::as_array)
+        .ok_or("the user's PreToolUse hooks were lost")?;
+    ensure(
+        groups.contains(&user_hook_group()),
+        "the user's hook group was lost",
+    )
+}
+
+/// Checks that the Codex hooks file holds exactly the user's hook and no retired hook.
+fn ensure_user_codex_hooks(rig: &Rig) -> TestResult {
+    let text = fs::read_to_string(rig.codex_hooks())?;
+    let doc: serde_json::Value = serde_json::from_str(&text)?;
+    ensure(
+        doc.pointer("/hooks/PreToolUse") == Some(&serde_json::json!([user_hook_group()])),
+        format!("the Codex hooks changed unexpectedly: {text}"),
+    )?;
+    ensure(!text.contains("oxide-rtk"), "the retired RTK hook survived")
+}
+
+/// Bytes that no Oxide run may change: an unrelated tool, a historical log and a user backup.
+struct Bystanders {
+    tool: Vec<u8>,
+    log: Vec<u8>,
+    backups: BTreeMap<PathBuf, Vec<u8>>,
+}
+
+impl Bystanders {
+    /// Plants the three bystanders in `rig` and captures their bytes.
+    fn plant(rig: &Rig) -> Result<Self, Box<dyn Error>> {
+        let tool = rig.tool_path();
+        fs::create_dir_all(tool.parent().ok_or("no parent")?)?;
+        fs::write(&tool, "independent rtk")?;
+        let log = rig.installation_log();
+        fs::create_dir_all(log.parent().ok_or("no parent")?)?;
+        fs::write(&log, "{\"historical\":true}\n")?;
+        let backups = rig.backups_dir();
+        fs::create_dir_all(&backups)?;
+        fs::write(backups.join("user.bak"), "user backup")?;
+        Ok(Self {
+            tool: fs::read(&tool)?,
+            log: fs::read(&log)?,
+            backups: tree(&backups)?,
+        })
+    }
+
+    /// Checks the bystanders are unchanged. The log may only grow, since every run appends to it.
+    fn ensure_intact(&self, rig: &Rig) -> TestResult {
+        ensure(
+            fs::read(rig.tool_path())? == self.tool,
+            "an unrelated tool changed",
+        )?;
+        ensure(
+            fs::read(rig.installation_log())?.starts_with(&self.log),
+            "a historical log line was altered",
+        )?;
+        for (path, bytes) in &self.backups {
+            ensure(
+                fs::read(path)? == *bytes,
+                format!("the user backup {} changed", path.display()),
+            )?;
+        }
+        Ok(())
+    }
 }
 
 fn ensure(condition: bool, message: impl Into<String>) -> TestResult {
@@ -1143,8 +1246,8 @@ fn uninstall_restores_prior_environment_and_keeps_unrelated_state() -> TestResul
         "an unrelated tool was removed",
     )?;
     ensure(
-        fs::read_to_string(&log)?.contains("historical"),
-        "a historical log was changed",
+        fs::read(&log)?.starts_with(b"{\"historical\":true}\n"),
+        "a historical log line was altered",
     )?;
     ensure(
         rig.record()?.is_none(),
@@ -1180,6 +1283,7 @@ fn uninstall_on_a_clean_machine_converges_without_writing() -> TestResult {
 #[test]
 fn legacy_install_is_migrated_and_only_oxide_owned_assets_are_removed() -> TestResult {
     let rig = Rig::new()?;
+    let bystanders = Bystanders::plant(&rig)?;
     let bin = rig.home.join(".oxide").join("bin");
     fs::create_dir_all(&bin)?;
     for name in ["sill-bash.exe", "oxide-bash.exe", "oxide-rtk.exe"] {
@@ -1262,7 +1366,8 @@ fn legacy_install_is_migrated_and_only_oxide_owned_assets_are_removed() -> TestR
     ensure(
         bin.join("rtk.exe").is_file(),
         "uninstall removed the independent rtk.exe",
-    )
+    )?;
+    bystanders.ensure_intact(&rig)
 }
 
 /// A shell path of the retired Sill layout below the temporary local data directory.
@@ -1384,4 +1489,463 @@ fn a_failure_at_the_final_verify_step_rolls_back_the_activation() -> TestResult 
     ensure(rig.env() == before, "the environment was not restored")?;
     ensure(rig.record()?.is_none(), "a record survived the rollback")?;
     ensure(!rig.journal_exists(), "the journal survived a rollback")
+}
+
+/// Points the simulated `CODEX_HOME` at `dir` for the runs that follow.
+fn set_codex_home(rig: &mut Rig, dir: &Path) {
+    rig.world
+        .process_env
+        .insert("CODEX_HOME".to_owned(), dir.display().to_string());
+}
+
+/// A directory next to the profile, inside the temporary root, for a Codex home.
+fn sibling(rig: &Rig, name: &str) -> Result<PathBuf, Box<dyn Error>> {
+    Ok(rig.home.parent().ok_or("no parent")?.join(name))
+}
+
+/// Installs a release with Codex supported, then installs a new build while Codex is stock.
+/// Returns the superseded release id, which Codex still names and which is therefore kept.
+fn keep_release_named_by_codex(rig: &Rig) -> Result<String, Box<dyn Error>> {
+    rig.world.codex.set(AgentMode::Supported);
+    ensure_no_failure(&rig.install(&Options::default()))?;
+    let previous = rig.record()?.ok_or("no record")?.active.id;
+    rig.world.codex.set(AgentMode::Stock);
+    rig.write_build("v2")?;
+    ensure_no_failure(&rig.install(&Options::default()))?;
+    ensure(
+        rig.release_dir(&previous).is_dir(),
+        "the release Codex still names was removed",
+    )?;
+    ensure(
+        rig.pending_file().is_file(),
+        "the kept release was not listed as pending",
+    )?;
+    Ok(previous)
+}
+
+#[test]
+fn codex_configuration_follows_codex_home() -> TestResult {
+    let mut rig = Rig::new()?;
+    let codex = sibling(&rig, "codex-home")?;
+    set_codex_home(&mut rig, &codex);
+    rig.world.codex.set(AgentMode::Supported);
+
+    ensure_no_failure(&rig.install(&Options::default()))?;
+    ensure(
+        fs::read_to_string(codex.join("config.toml"))?.contains("shell_path"),
+        "CODEX_HOME did not receive the shell selection",
+    )?;
+    ensure(
+        !rig.codex_config().exists(),
+        "the default ~/.codex was written although CODEX_HOME is set",
+    )?;
+
+    ensure_no_failure(&rig.uninstall(&Options::default()))?;
+    ensure(
+        !fs::read_to_string(codex.join("config.toml"))?.contains("shell_path"),
+        "uninstall left the shell selection in CODEX_HOME",
+    )
+}
+
+#[test]
+fn a_home_override_ignores_an_inherited_codex_home() -> TestResult {
+    let mut rig = Rig::new()?;
+    let inherited = sibling(&rig, "codex-home")?;
+    set_codex_home(&mut rig, &inherited);
+    rig.world.codex.set(AgentMode::Supported);
+
+    ensure_no_failure(&rig.install(&rig.overrides()))?;
+    ensure(
+        !inherited.exists(),
+        "an install under --home wrote the inherited CODEX_HOME",
+    )?;
+    ensure(
+        fs::read_to_string(rig.codex_config())?.contains("shell_path"),
+        "the overridden profile did not receive the shell selection",
+    )
+}
+
+#[test]
+fn recorded_codex_home_is_cleaned_after_codex_home_changes() -> TestResult {
+    let mut rig = Rig::new()?;
+    let first = sibling(&rig, "codex-first")?;
+    let second = sibling(&rig, "codex-second")?;
+    set_codex_home(&mut rig, &first);
+    rig.world.codex.set(AgentMode::Supported);
+    ensure_no_failure(&rig.install(&Options::default()))?;
+    ensure(
+        rig.record()?
+            .ok_or("no record")?
+            .codex_homes
+            .contains(&first),
+        "the Codex directory of the install was not recorded",
+    )?;
+
+    set_codex_home(&mut rig, &second);
+    ensure_no_failure(&rig.uninstall(&Options::default()))?;
+    ensure(
+        !fs::read_to_string(first.join("config.toml"))?.contains("shell_path"),
+        "the recorded Codex configuration kept Oxide's shell selection",
+    )?;
+    ensure(!second.exists(), "uninstall created the new CODEX_HOME")
+}
+
+#[test]
+fn a_release_named_only_by_a_recorded_codex_home_is_kept() -> TestResult {
+    let mut rig = Rig::new()?;
+    let first = sibling(&rig, "codex-first")?;
+    set_codex_home(&mut rig, &first);
+    rig.world.codex.set(AgentMode::Supported);
+    ensure_no_failure(&rig.install(&Options::default()))?;
+    let previous = rig.record()?.ok_or("no record")?.active.id;
+
+    let second = sibling(&rig, "codex-second")?;
+    set_codex_home(&mut rig, &second);
+    rig.world.codex.set(AgentMode::Stock);
+    rig.write_build("v2")?;
+    ensure_no_failure(&rig.install(&Options::default()))?;
+    ensure(
+        rig.release_dir(&previous)
+            .join("bin")
+            .join("bash.exe")
+            .is_file(),
+        "the release the recorded Codex home still names was removed",
+    )
+}
+
+#[test]
+fn a_record_without_codex_homes_still_covers_the_default_codex_directory() -> TestResult {
+    let mut rig = Rig::new()?;
+    rig.world.codex.set(AgentMode::Supported);
+    ensure_no_failure(&rig.install(&Options::default()))?;
+    let previous = rig.record()?.ok_or("no record")?.active.id;
+
+    // A record written before Codex directories were listed, when `~/.codex` was always used.
+    let record = rig.home.join(".oxide").join("install.json");
+    let mut doc: serde_json::Value = serde_json::from_str(&fs::read_to_string(&record)?)?;
+    doc.as_object_mut()
+        .and_then(|object| object.remove("codex_homes"))
+        .ok_or("the record lists no Codex directories")?;
+    fs::write(&record, serde_json::to_string_pretty(&doc)?)?;
+
+    let moved = sibling(&rig, "codex-home")?;
+    set_codex_home(&mut rig, &moved);
+    rig.world.codex.set(AgentMode::Stock);
+    rig.write_build("v2")?;
+    ensure_no_failure(&rig.install(&Options::default()))?;
+    ensure(
+        rig.release_dir(&previous)
+            .join("bin")
+            .join("bash.exe")
+            .is_file(),
+        "the release ~/.codex still names was removed",
+    )?;
+
+    ensure_no_failure(&rig.uninstall(&Options::default()))?;
+    ensure(
+        !fs::read_to_string(rig.codex_config())?.contains("shell_path"),
+        "uninstall left the shell selection in ~/.codex",
+    )
+}
+
+#[test]
+fn a_kept_release_is_removed_by_the_next_install_once_nothing_names_it() -> TestResult {
+    let rig = Rig::new()?;
+    let previous = keep_release_named_by_codex(&rig)?;
+
+    fs::write(rig.codex_config(), "model = \"o3\"\n")?;
+    ensure_no_failure(&rig.install(&Options::default()))?;
+    ensure(
+        !rig.release_dir(&previous).exists(),
+        "the next install kept a release nothing names",
+    )?;
+    ensure(
+        !rig.pending_file().exists(),
+        "the pending list was not cleared",
+    )
+}
+
+#[test]
+fn a_kept_release_is_removed_by_uninstall_once_nothing_names_it() -> TestResult {
+    let rig = Rig::new()?;
+    let previous = keep_release_named_by_codex(&rig)?;
+    let active = rig.record()?.ok_or("no record")?.active.id;
+
+    ensure_no_failure(&rig.uninstall(&Options::default()))?;
+    ensure(
+        !rig.release_dir(&previous).exists(),
+        "uninstall kept a release nothing names",
+    )?;
+    ensure(
+        !rig.release_dir(&active).exists(),
+        "uninstall kept the active release",
+    )?;
+    ensure(
+        !rig.pending_file().exists(),
+        "the pending list survived uninstall",
+    )?;
+    ensure(
+        rig.record()?.is_none(),
+        "the install record survived uninstall",
+    )
+}
+
+#[test]
+fn uninstall_without_a_record_keeps_a_hook_helper_it_cannot_prove_is_oxides() -> TestResult {
+    let rig = Rig::new()?;
+    let helper = rig.home.join(".oxide").join("bin").join("oxide-shell.exe");
+    fs::create_dir_all(helper.parent().ok_or("no parent")?)?;
+    fs::write(&helper, "someone else's shell helper")?;
+
+    let summary = rig.uninstall(&Options::default());
+    ensure_no_failure(&summary)?;
+    ensure(
+        fs::read_to_string(&helper)? == "someone else's shell helper",
+        "an unrecognised oxide-shell.exe was removed",
+    )?;
+    ensure(summary.warnings > 0, "the kept helper was not reported")
+}
+
+#[test]
+fn uninstall_without_a_record_removes_a_helper_that_a_pending_release_published() -> TestResult {
+    let rig = Rig::new()?;
+    let previous = keep_release_named_by_codex(&rig)?;
+    let helper = rig.home.join(".oxide").join("bin").join("oxide-shell.exe");
+    fs::remove_file(rig.home.join(".oxide").join("install.json"))?;
+    fs::copy(
+        rig.release_dir(&previous)
+            .join("bin")
+            .join("oxide-shell.exe"),
+        &helper,
+    )?;
+
+    ensure_no_failure(&rig.uninstall(&Options::default()))?;
+    ensure(
+        !helper.exists(),
+        "a helper that a pending release published was kept",
+    )
+}
+
+#[test]
+fn an_interrupted_codex_activation_is_rolled_back_in_its_own_codex_home() -> TestResult {
+    let mut rig = Rig::new()?;
+    let codex = sibling(&rig, "codex-home")?;
+    fs::create_dir_all(&codex)?;
+    fs::write(codex.join("config.toml"), "model = \"o3\"\n")?;
+    set_codex_home(&mut rig, &codex);
+    rig.world.codex.set(AgentMode::Supported);
+    *rig.world.crash_env_set.borrow_mut() = Some(PATH.to_owned());
+    crashes(|| rig.install(&Options::default()))?;
+    *rig.world.crash_env_set.borrow_mut() = None;
+    ensure(rig.journal_exists(), "the crash left no journal")?;
+    ensure(
+        fs::read_to_string(codex.join("config.toml"))?.contains("shell_path"),
+        "the crash happened before Codex was configured",
+    )?;
+
+    let moved = sibling(&rig, "codex-moved")?;
+    set_codex_home(&mut rig, &moved);
+    ensure_no_failure(&rig.install(&Options::default()))?;
+    ensure(
+        fs::read_to_string(codex.join("config.toml"))? == "model = \"o3\"\n",
+        "recovery did not restore the Codex configuration it had changed",
+    )
+}
+
+#[test]
+fn a_path_without_oxide_entries_is_left_untouched_by_uninstall() -> TestResult {
+    let rig = Rig::new()?;
+    ensure_no_failure(&rig.install(&Options::default()))?;
+    let user_path = r"C:\a;;C:\b;";
+    rig.world
+        .user_env
+        .borrow_mut()
+        .insert(PATH.to_owned(), user_path.to_owned());
+
+    ensure_no_failure(&rig.uninstall(&Options::default()))?;
+    ensure(
+        rig.env().get(PATH).map(String::as_str) == Some(user_path),
+        "uninstall rewrote a Path that names no Oxide entry",
+    )
+}
+
+#[test]
+fn interrupted_upgrade_keeps_user_settings_tools_and_logs_intact() -> TestResult {
+    let rig = Rig::new()?;
+    let bystanders = Bystanders::plant(&rig)?;
+    fs::create_dir_all(rig.settings().parent().ok_or("no parent")?)?;
+    fs::write(rig.settings(), USER_SETTINGS)?;
+    rig.world.claude.set(AgentMode::Supported);
+    ensure_no_failure(&rig.install(&Options::default()))?;
+    let settings = fs::read(rig.settings())?;
+    let previous = rig.record()?.ok_or("no record")?.active.id;
+
+    rig.write_build("v2")?;
+    rig.world.crash_on_verify.set(true);
+    crashes(|| rig.install(&Options::default()))?;
+    rig.world.crash_on_verify.set(false);
+    ensure(
+        fs::read(rig.settings())? == settings,
+        "an interrupted staging changed the Claude settings",
+    )?;
+    ensure(
+        rig.release_dir(&previous)
+            .join("bin")
+            .join("bash.exe")
+            .is_file(),
+        "the previous release is unusable after the interruption",
+    )?;
+    bystanders.ensure_intact(&rig)?;
+
+    ensure_no_failure(&rig.install(&Options::default()))?;
+    ensure_user_claude_settings(&rig)?;
+    bystanders.ensure_intact(&rig)?;
+
+    ensure_no_failure(&rig.uninstall(&Options::default()))?;
+    ensure_user_claude_settings(&rig)?;
+    ensure(
+        !fs::read_to_string(rig.settings())?.contains(HOOK),
+        "the Oxide hook survived uninstall",
+    )?;
+    bystanders.ensure_intact(&rig)
+}
+
+#[test]
+fn crash_during_activation_keeps_user_settings_tools_and_logs_intact() -> TestResult {
+    let rig = Rig::new()?;
+    let bystanders = Bystanders::plant(&rig)?;
+    fs::create_dir_all(rig.settings().parent().ok_or("no parent")?)?;
+    fs::write(rig.settings(), USER_SETTINGS)?;
+    rig.world.claude.set(AgentMode::Supported);
+    ensure_no_failure(&rig.install(&Options::default()))?;
+
+    rig.write_build("v2")?;
+    *rig.world.crash_env_set.borrow_mut() = Some(CLAUDE_CODE_GIT_BASH_PATH.to_owned());
+    crashes(|| rig.install(&Options::default()))?;
+    *rig.world.crash_env_set.borrow_mut() = None;
+    ensure_user_claude_settings(&rig)?;
+    bystanders.ensure_intact(&rig)?;
+
+    ensure_no_failure(&rig.install(&Options::default()))?;
+    ensure_user_claude_settings(&rig)?;
+    bystanders.ensure_intact(&rig)?;
+
+    ensure_no_failure(&rig.uninstall(&Options::default()))?;
+    ensure_user_claude_settings(&rig)?;
+    bystanders.ensure_intact(&rig)
+}
+
+#[test]
+fn failed_activation_restores_user_settings_byte_for_byte() -> TestResult {
+    let rig = Rig::new()?;
+    let bystanders = Bystanders::plant(&rig)?;
+    fs::create_dir_all(rig.settings().parent().ok_or("no parent")?)?;
+    fs::write(rig.settings(), USER_SETTINGS)?;
+    rig.world.claude.set(AgentMode::Supported);
+
+    *rig.world.fail_env_set.borrow_mut() = Some(CLAUDE_CODE_GIT_BASH_PATH.to_owned());
+    let failed = rig.install(&Options::default());
+    *rig.world.fail_env_set.borrow_mut() = None;
+
+    ensure_failed_at(&failed, "user-env")?;
+    ensure(
+        fs::read(rig.settings())? == USER_SETTINGS.as_bytes(),
+        "the rollback did not restore the user's settings byte for byte",
+    )?;
+    ensure(rig.record()?.is_none(), "a record survived the rollback")?;
+    ensure(!rig.journal_exists(), "the journal survived a rollback")?;
+    bystanders.ensure_intact(&rig)
+}
+
+#[test]
+fn failed_record_write_during_upgrade_restores_the_previous_install() -> TestResult {
+    let rig = Rig::new()?;
+    let bystanders = Bystanders::plant(&rig)?;
+    fs::create_dir_all(rig.settings().parent().ok_or("no parent")?)?;
+    fs::write(rig.settings(), USER_SETTINGS)?;
+    rig.world.claude.set(AgentMode::Supported);
+    ensure_no_failure(&rig.install(&Options::default()))?;
+    let settings = fs::read(rig.settings())?;
+    let record_bytes = fs::read(rig.home.join(".oxide").join("install.json"))?;
+    let releases = rig.home.join(".oxide").join("releases");
+    let releases_before = tree(&releases)?;
+
+    rig.write_build("v2")?;
+    *rig.state.fail_writes.borrow_mut() = Some("install.json".to_owned());
+    let failed = rig.install(&Options::default());
+    *rig.state.fail_writes.borrow_mut() = None;
+
+    ensure_failed_at(&failed, "record-install")?;
+    ensure(
+        fs::read(rig.home.join(".oxide").join("install.json"))? == record_bytes,
+        "the previous install record changed",
+    )?;
+    ensure(
+        tree(&releases)? == releases_before,
+        "the candidate release survived the rollback",
+    )?;
+    ensure(
+        fs::read(rig.settings())? == settings,
+        "the Claude settings changed during a rolled-back upgrade",
+    )?;
+    // The rollback restores the record through the same store, which still refuses the write,
+    // so it cannot finish. It keeps the journal for the next run, as documented in transaction.rs.
+    ensure(
+        rig.journal_exists(),
+        "an unfinished rollback did not keep its journal for retry",
+    )?;
+    bystanders.ensure_intact(&rig)?;
+
+    // Once the fault clears, the next run's recovery completes the rollback before it installs.
+    ensure_no_failure(&rig.install(&Options::default()))?;
+    ensure(!rig.journal_exists(), "the journal survived the retry")?;
+    ensure(
+        fs::read(rig.settings())? == settings,
+        "the retry changed the Claude settings",
+    )?;
+    ensure_user_claude_settings(&rig)?;
+    bystanders.ensure_intact(&rig)
+}
+
+#[test]
+fn legacy_migration_strips_the_retired_codex_hook_and_keeps_the_user_hook() -> TestResult {
+    let rig = Rig::new()?;
+    let bystanders = Bystanders::plant(&rig)?;
+    fs::create_dir_all(rig.codex_hooks().parent().ok_or("no parent")?)?;
+    fs::write(rig.codex_hooks(), CODEX_HOOKS)?;
+
+    ensure_no_failure(&rig.install(&Options::default()))?;
+    ensure_user_codex_hooks(&rig)?;
+    bystanders.ensure_intact(&rig)?;
+
+    ensure_no_failure(&rig.uninstall(&Options::default()))?;
+    ensure_user_codex_hooks(&rig)?;
+    bystanders.ensure_intact(&rig)
+}
+
+#[test]
+fn a_failed_legacy_hook_rewrite_is_a_warning_and_leaves_the_file_unchanged() -> TestResult {
+    let rig = Rig::new()?;
+    let bystanders = Bystanders::plant(&rig)?;
+    fs::create_dir_all(rig.codex_hooks().parent().ok_or("no parent")?)?;
+    fs::write(rig.codex_hooks(), CODEX_HOOKS)?;
+
+    *rig.state.fail_writes.borrow_mut() = Some("hooks.json".to_owned());
+    let summary = rig.install(&Options::default());
+    *rig.state.fail_writes.borrow_mut() = None;
+
+    ensure_no_failure(&summary)?;
+    ensure(
+        summary.warnings > 0,
+        "the failed hook rewrite was not reported",
+    )?;
+    ensure(
+        fs::read(rig.codex_hooks())? == CODEX_HOOKS.as_bytes(),
+        "a failed hook rewrite changed the Codex hooks file",
+    )?;
+    bystanders.ensure_intact(&rig)?;
+
+    ensure_no_failure(&rig.install(&Options::default()))?;
+    ensure_user_codex_hooks(&rig)?;
+    bystanders.ensure_intact(&rig)
 }

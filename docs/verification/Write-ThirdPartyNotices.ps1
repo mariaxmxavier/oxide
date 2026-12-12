@@ -16,7 +16,8 @@ param(
     [Parameter(Mandatory)]
     [string] $OutputDirectory,
     [string] $RepoRoot = (Join-Path $PSScriptRoot '..\..'),
-    [string] $SpdxDirectory = (Join-Path $PSScriptRoot 'spdx')
+    [string] $SpdxDirectory = (Join-Path $PSScriptRoot 'spdx'),
+    [string] $HolderEvidencePath = (Join-Path $PSScriptRoot 'notices-holders.json')
 )
 
 Set-StrictMode -Version Latest
@@ -27,7 +28,7 @@ $repoRootFull = [System.IO.Path]::GetFullPath($RepoRoot)
 $outputFull = [System.IO.Path]::GetFullPath($OutputDirectory)
 $spdxFull = [System.IO.Path]::GetFullPath($SpdxDirectory)
 
-$plan = New-NoticePlan -RepoRoot $repoRootFull -SpdxDirectory $spdxFull
+$plan = New-NoticePlan -RepoRoot $repoRootFull -SpdxDirectory $spdxFull -HolderEvidencePath ([System.IO.Path]::GetFullPath($HolderEvidencePath))
 foreach ($warning in $plan.Warnings) { Write-Warning $warning }
 Write-NoticeBundle -Plan $plan -OutputDirectory $outputFull
 Write-Host "Wrote $(Join-Path $outputFull 'THIRD_PARTY_NOTICES.md'): $($plan.PackageCount) locked packages, $($plan.Entries.Count) table rows."

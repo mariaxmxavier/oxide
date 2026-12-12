@@ -7,7 +7,9 @@ Text sources, in order of use:
 - **canonical SPDX** (38 rows): the package ships no license file, so the canonical text of each identifier in its declared expression is used. Vendored from SPDX license-list-data at `cc4fe1ac462bd3ad3c81a07234baf7d9541ee871` (see `docs/verification/spdx/manifest.json`), SHA-256 verified before use.
 - **first-party** (3 rows): the repository `LICENSE` file, for workspace crates.
 
-Copyright-holder placeholders in the canonical SPDX texts were left as published (for example `<year> <copyright holders>`). No holder was supplied by these packages and none was invented. Affected packages: base64-simd 0.8.0, blake2b_simd 1.0.5, block2 0.6.2, dispatch2 0.3.1, fluent-langneg 0.13.1, intl_pluralrules 7.0.2, objc2 0.6.5, objc2-core-foundation 0.3.2, objc2-core-services 0.3.2, objc2-encode 4.1.0, objc2-io-kit 0.3.2, objc2-system-configuration 0.3.2, r-efi 7.2.0, utf8-chars 3.0.7, valuable 0.1.1, vsimd 0.8.0, wasite 1.0.2, winapi-i686-pc-windows-gnu 0.4.0, winapi-x86_64-pc-windows-gnu 0.4.0.
+Copyright holders: 4 canonical MIT rows have the placeholder line `Copyright (c) <year> <copyright holders>` replaced by copyright lines that appear verbatim in that package's registry source (evidence in `docs/verification/notices-holders.json`). No holder was supplied or invented for any other row.
+
+Still unresolved: the placeholder line was left as published for these packages, because their registry source names no copyright holder: base64-simd 0.8.0, blake2b_simd 1.0.5, block2 0.6.2, dispatch2 0.3.1, fluent-langneg 0.13.1, intl_pluralrules 7.0.2, objc2 0.6.5, objc2-core-foundation 0.3.2, objc2-core-services 0.3.2, objc2-encode 4.1.0, objc2-io-kit 0.3.2, objc2-system-configuration 0.3.2, utf8-chars 3.0.7, valuable 0.1.1, vsimd 0.8.0. Each needs a holder from its owner before release.
 
 | Package | Version | Declared license | Text source | Included text | Source file |
 |---|---|---|---|---|---|
@@ -20,8 +22,8 @@ Copyright-holder placeholders in the canonical SPDX texts were left as published
 | `ahash` | `0.8.17` | `MIT OR Apache-2.0` | crate source file | `licenses/0444c6991eead6822f7b9102e654448d51624431119546492e8b231db42c48bb.txt` | `LICENSE-MIT` |
 | `aho-corasick` | `1.1.5` | `Unlicense OR MIT` | crate source file | `licenses/01c266bced4a434da0051174d6bee16a4c82cf634e2679b6155d40d75012390f.txt` | `COPYING` |
 | `aho-corasick` | `1.1.5` | `Unlicense OR MIT` | crate source file | `licenses/0f96a83840e146e43c0ec96a22ec1f392e0680e6c1226e6f3ba87e0740af850f.txt` | `LICENSE-MIT` |
-| `allocator-api2` | `0.2.22` | `MIT OR Apache-2.0` | crate source file | `licenses/20fe7b00e904ed690e3b9fd6073784d3fc428141dbd10b81c01fd143d0797f58.txt` | `LICENSE-APACHE` |
-| `allocator-api2` | `0.2.22` | `MIT OR Apache-2.0` | crate source file | `licenses/36516aefdc84c5d5a1e7485425913a22dbda69eb1930c5e84d6ae4972b5194b9.txt` | `LICENSE-MIT` |
+| `allocator-api2` | `0.2.22` | `MIT OR Apache-2.0` | crate source file | `licenses/62c7a1e35f56406896d7aa7ca52d0cc0d272ac022b5d2796e7d6905db8a3636a.txt` | `LICENSE-APACHE` |
+| `allocator-api2` | `0.2.22` | `MIT OR Apache-2.0` | crate source file | `licenses/23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3.txt` | `LICENSE-MIT` |
 | `android_system_properties` | `0.1.7` | `MIT OR Apache-2.0` | crate source file | `licenses/216486f29671a4262efe32af6d84a75bef398127f8c5f369b5c8305983887a06.txt` | `LICENSE-APACHE` |
 | `android_system_properties` | `0.1.7` | `MIT OR Apache-2.0` | crate source file | `licenses/80f275e90d799911ed3830a7f242a2ef5a4ade2092fe0aa07bfb2d2cf2f2b95e.txt` | `LICENSE-MIT` |
 | `ansi-width` | `0.1.1` | `MIT` | crate source file | `licenses/269394fd16a2afd472db235a569639ca40105fadf34a2d1159ebf7bda1111a53.txt` | `LICENSE` |
@@ -38,8 +40,8 @@ Copyright-holder placeholders in the canonical SPDX texts were left as published
 | `archery` | `1.2.3` | `MIT` | crate source file | `licenses/e326b5fef9084c437878cc2184ba6dfa15503f46e5359dd67246f51761ea709f.txt` | `LICENSE.md` |
 | `arrayvec` | `0.7.9` | `MIT OR Apache-2.0` | crate source file | `licenses/a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2.txt` | `LICENSE-APACHE` |
 | `arrayvec` | `0.7.9` | `MIT OR Apache-2.0` | crate source file | `licenses/4da95ec4ecb65b738d470b7d762894ad9c97da93e6cbfb18b570fc2c96f4b871.txt` | `LICENSE-MIT` |
-| `async-recursion` | `1.2.0` | `MIT OR Apache-2.0` | crate source file | `licenses/b8601fc79bdf8d8088f0938bea861ffc63ed0eebbedf25f44ab2cf2e85bd7edc.txt` | `LICENSE-APACHE` |
-| `async-recursion` | `1.2.0` | `MIT OR Apache-2.0` | crate source file | `licenses/cdbd06e25b8c9c5d6019949d2de8123f56d29cee4166396423d2ba8c81700845.txt` | `LICENSE-MIT` |
+| `async-recursion` | `1.2.0` | `MIT OR Apache-2.0` | crate source file | `licenses/769f80b5bcb42ed0af4e4d2fd74e1ac9bf843cb80c5a29219d1ef3544428a6bb.txt` | `LICENSE-APACHE` |
+| `async-recursion` | `1.2.0` | `MIT OR Apache-2.0` | crate source file | `licenses/30fefc3a7d6a0041541858293bcbea2dde4caa4c0a5802f996a7f7e8c0085652.txt` | `LICENSE-MIT` |
 | `async-trait` | `0.1.92` | `MIT OR Apache-2.0` | crate source file | `licenses/62c7a1e35f56406896d7aa7ca52d0cc0d272ac022b5d2796e7d6905db8a3636a.txt` | `LICENSE-APACHE` |
 | `async-trait` | `0.1.92` | `MIT OR Apache-2.0` | crate source file | `licenses/23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3.txt` | `LICENSE-MIT` |
 | `autocfg` | `1.5.1` | `Apache-2.0 OR MIT` | crate source file | `licenses/a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2.txt` | `LICENSE-APACHE` |
@@ -137,8 +139,8 @@ Copyright-holder placeholders in the canonical SPDX texts were left as published
 | `crossbeam-epoch` | `0.9.21` | `MIT OR Apache-2.0` | crate source file | `licenses/5734ed989dfca1f625b40281ee9f4530f91b2411ec01cb748223e7eb87e201ab.txt` | `LICENSE-MIT` |
 | `crossbeam-utils` | `0.8.23` | `MIT OR Apache-2.0` | crate source file | `licenses/a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2.txt` | `LICENSE-APACHE` |
 | `crossbeam-utils` | `0.8.23` | `MIT OR Apache-2.0` | crate source file | `licenses/5734ed989dfca1f625b40281ee9f4530f91b2411ec01cb748223e7eb87e201ab.txt` | `LICENSE-MIT` |
-| `crossterm` | `0.29.0` | `MIT` | crate source file | `licenses/aca4760f2a5eba9ce9d4448fe7cd3fcf98245a8315ede59ebd0c6085dd542e61.txt` | `LICENSE` |
-| `crossterm_winapi` | `0.9.1` | `MIT` | crate source file | `licenses/aca4760f2a5eba9ce9d4448fe7cd3fcf98245a8315ede59ebd0c6085dd542e61.txt` | `LICENSE` |
+| `crossterm` | `0.29.0` | `MIT` | crate source file | `licenses/3fea97e00df9a8e30027f4298d6941b6970c542ffd49de68b4a2bcafedcbfe02.txt` | `LICENSE` |
+| `crossterm_winapi` | `0.9.1` | `MIT` | crate source file | `licenses/3fea97e00df9a8e30027f4298d6941b6970c542ffd49de68b4a2bcafedcbfe02.txt` | `LICENSE` |
 | `crunchy` | `0.2.4` | `MIT` | crate source file | `licenses/3eab77734a181b2a2e8418af9004f960f715f04aac4d76a26cf774f63a7b13d1.txt` | `LICENSE` |
 | `crypto-common` | `0.1.7` | `MIT OR Apache-2.0` | crate source file | `licenses/a9040321c3712d8fd0b09cf52b17445de04a23a10165049ae187cd39e5c86be5.txt` | `LICENSE-APACHE` |
 | `crypto-common` | `0.1.7` | `MIT OR Apache-2.0` | crate source file | `licenses/3521672491a3479422d5fe1aca6645dd2984090f85da6e5205abfb18fb7a6897.txt` | `LICENSE-MIT` |
@@ -226,7 +228,7 @@ Copyright-holder placeholders in the canonical SPDX texts were left as published
 | `futures-util` | `0.3.34` | `MIT OR Apache-2.0` | crate source file | `licenses/6652c868f35dfe5e8ef636810a4e576b9d663f3a17fb0f5613ad73583e1b88fd.txt` | `LICENSE-MIT` |
 | `gcd` | `2.3.0` | `MIT/Apache-2.0` | crate source file | `licenses/a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2.txt` | `LICENSE-APACHE` |
 | `gcd` | `2.3.0` | `MIT/Apache-2.0` | crate source file | `licenses/4c9222d8d8ec233ffc1b317729878430f2db2a49cb2324c856a02e9848a3c185.txt` | `LICENSE-MIT` |
-| `generic-array` | `0.14.7` | `MIT` | crate source file | `licenses/c09aae9d3c77b531f56351a9947bc7446511d6b025b3255312d3e3442a9a7583.txt` | `LICENSE` |
+| `generic-array` | `0.14.7` | `MIT` | crate source file | `licenses/ad4fcfaf8d5b12b97409c137a03d4a4e4b21024c65c54f976cc3b609c1bd5b0f.txt` | `LICENSE` |
 | `getrandom` | `0.2.17` | `MIT OR Apache-2.0` | crate source file | `licenses/aaff376532ea30a0cd5330b9502ad4a4c8bf769c539c87ffe78819d188a18ebf.txt` | `LICENSE-APACHE` |
 | `getrandom` | `0.2.17` | `MIT OR Apache-2.0` | crate source file | `licenses/42fa16951ce7f24b5a467a40e5b449a1d41e662f97ca779864f053f39e097737.txt` | `LICENSE-MIT` |
 | `getrandom` | `0.4.4` | `MIT OR Apache-2.0` | crate source file | `licenses/aaff376532ea30a0cd5330b9502ad4a4c8bf769c539c87ffe78819d188a18ebf.txt` | `LICENSE-APACHE` |
@@ -367,12 +369,12 @@ Copyright-holder placeholders in the canonical SPDX texts were left as published
 | `notify-types` | `2.3.1` | `MIT OR Apache-2.0` | crate source file | `licenses/b63e167d61ced1d872a588c5ac764b0dda477d62209dc4f6b6bfea5517d0a24c.txt` | `LICENSE-MIT` |
 | `ntapi` | `0.4.3` | `Apache-2.0 OR MIT` | crate source file | `licenses/cf90d659de5c1e6418267ab8043b756e65508ee5d8d50b29eb2d2fe444c2c3eb.txt` | `LICENSE-APACHE` |
 | `ntapi` | `0.4.3` | `Apache-2.0 OR MIT` | crate source file | `licenses/11a7964ccc0dd115d16720ab1d826c5d03e52838748ffaba3d21bae8bcacd82a.txt` | `LICENSE-MIT` |
-| `nu-ansi-term` | `0.50.3` | `MIT` | crate source file | `licenses/284465860407420254e39be4e1bdcaaf2e7f2d18e06f9bab75bc75341a5d8501.txt` | `LICENSE` |
+| `nu-ansi-term` | `0.50.3` | `MIT` | crate source file | `licenses/cfdb7491dfa8800a1d561957d6a072ad63a6305ffa48386d04eae8eac8d65e8a.txt` | `LICENSE` |
 | `num-bigint` | `0.4.8` | `MIT OR Apache-2.0` | crate source file | `licenses/a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2.txt` | `LICENSE-APACHE` |
 | `num-bigint` | `0.4.8` | `MIT OR Apache-2.0` | crate source file | `licenses/6485b8ed310d3f0340bf1ad1f47645069ce4069dcc6bb46c7d5c6faf41de1fdb.txt` | `LICENSE-MIT` |
 | `num-integer` | `0.1.47` | `MIT OR Apache-2.0` | crate source file | `licenses/a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2.txt` | `LICENSE-APACHE` |
 | `num-integer` | `0.1.47` | `MIT OR Apache-2.0` | crate source file | `licenses/6485b8ed310d3f0340bf1ad1f47645069ce4069dcc6bb46c7d5c6faf41de1fdb.txt` | `LICENSE-MIT` |
-| `num-modular` | `0.6.1` | `Apache-2.0` | crate source file | `licenses/adaa859e1056497610a9bfb4365680c1fb819774aa602a3bb4747da4a4395170.txt` | `LICENSE` |
+| `num-modular` | `0.6.1` | `Apache-2.0` | crate source file | `licenses/98b52ccf20010b67d8fd3bdf151f50ecdfc01f25d6de190e015dd436d9f7ea0b.txt` | `LICENSE` |
 | `num-prime` | `0.5.0` | `Apache-2.0` | crate source file | `licenses/c7a54f93c985d82631e8112aaf6c5074e8a3094b5ecc05fda2d2f7d09ce66981.txt` | `LICENSE` |
 | `num-traits` | `0.2.19` | `MIT OR Apache-2.0` | crate source file | `licenses/a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2.txt` | `LICENSE-APACHE` |
 | `num-traits` | `0.2.19` | `MIT OR Apache-2.0` | crate source file | `licenses/6485b8ed310d3f0340bf1ad1f47645069ce4069dcc6bb46c7d5c6faf41de1fdb.txt` | `LICENSE-MIT` |
@@ -436,7 +438,7 @@ Copyright-holder placeholders in the canonical SPDX texts were left as published
 | `quote` | `1.0.47` | `MIT OR Apache-2.0` | crate source file | `licenses/23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3.txt` | `LICENSE-MIT` |
 | `r-efi` | `7.2.0` | `MIT OR Apache-2.0 OR LGPL-2.1-or-later` | canonical SPDX Apache-2.0 (rev cc4fe1ac462b) | `licenses/074e6e32c86a4c0ef8b3ed25b721ca23aca83df277cd88106ef7177c354615ff.txt` | `spdx/Apache-2.0.txt` |
 | `r-efi` | `7.2.0` | `MIT OR Apache-2.0 OR LGPL-2.1-or-later` | canonical SPDX LGPL-2.1-or-later (rev cc4fe1ac462b) | `licenses/5749785c8bdefafcb5d798270ed0a967036fe2ca63dcedade1627565dfef81d2.txt` | `spdx/LGPL-2.1-or-later.txt` |
-| `r-efi` | `7.2.0` | `MIT OR Apache-2.0 OR LGPL-2.1-or-later` | canonical SPDX MIT (rev cc4fe1ac462b) | `licenses/b05785f9f18e6716bab63424b11454513b9943a222595b70411009202fc592b5.txt` | `spdx/MIT.txt` |
+| `r-efi` | `7.2.0` | `MIT OR Apache-2.0 OR LGPL-2.1-or-later` | canonical SPDX MIT, holder line from crate source | `licenses/a7f5eeff0b74f97821465ee88a24d2582931fb136937028dc2ce9a6668eb2b93.txt` | `spdx/MIT.txt; holder lines from AUTHORS` |
 | `radium` | `0.7.0` | `MIT` | crate source file | `licenses/13f4cc9fbc8d4a447b28aa84019c10ad4abf4b5f6919db061bf6690ccc23bc02.txt` | `LICENSE.txt` |
 | `radix_trie` | `0.3.1` | `MIT` | crate source file | `licenses/e4e06f4bee6b18fbe6ab33b26331739a0b2bda0c1037cfa869e7d97512e9fcf7.txt` | `LICENSE` |
 | `rand` | `0.10.5` | `MIT OR Apache-2.0` | crate source file | `licenses/35242e7a83f69875e6edeff02291e688c97caafe2f8902e4e19b49d3e78b4cab.txt` | `LICENSE-APACHE` |
@@ -579,8 +581,8 @@ Copyright-holder placeholders in the canonical SPDX texts were left as published
 | `tracing-subscriber` | `0.3.23` | `MIT` | crate source file | `licenses/898b1ae9821e98daf8964c8d6c7f61641f5f5aa78ad500020771c0939ee0dea1.txt` | `LICENSE` |
 | `triomphe` | `0.1.17` | `MIT OR Apache-2.0` | crate source file | `licenses/a6b7260485462860838b76ad1846d21f1605e6d239141c3aa949a601d992676c.txt` | `LICENSE-APACHE` |
 | `triomphe` | `0.1.17` | `MIT OR Apache-2.0` | crate source file | `licenses/15656cc11a8331f28c0986b8ab97220d3e76f98e60ed388b5ffad37dfac4710c.txt` | `LICENSE-MIT` |
-| `type-map` | `0.5.1` | `MIT/Apache-2.0` | crate source file | `licenses/f70ebc7cddd5befd46ce2aa9a8782deb7b59ac9fd55e8c0e10647d1ac66cecd1.txt` | `LICENSE-APACHE` |
-| `type-map` | `0.5.1` | `MIT/Apache-2.0` | crate source file | `licenses/b47fb719a40d9ef9c8e3be525c41ce129c46d613cfc96a91bddd7c19dcebf7a1.txt` | `LICENSE-MIT` |
+| `type-map` | `0.5.1` | `MIT/Apache-2.0` | crate source file | `licenses/00fb0b04768f258499afeafd0ed3f84fe24ca28921641741c08ca5750a31adfe.txt` | `LICENSE-APACHE` |
+| `type-map` | `0.5.1` | `MIT/Apache-2.0` | crate source file | `licenses/6e9587a31f8b4a064ace93efa00c5c8612faccb68da790e728fcb3851973749b.txt` | `LICENSE-MIT` |
 | `typenum` | `1.20.1` | `MIT OR Apache-2.0` | crate source file | `licenses/db11fec9946737df39ca3898d9cd8c10ec6f6c3a884a6802b0ad0b81b4e8f23a.txt` | `LICENSE` |
 | `typenum` | `1.20.1` | `MIT OR Apache-2.0` | crate source file | `licenses/516b24e051bf5630880ebbd55c40a25ce9552ebaf8970a53e8976eb70e522406.txt` | `LICENSE-APACHE` |
 | `typenum` | `1.20.1` | `MIT OR Apache-2.0` | crate source file | `licenses/a825bd853ab71619a4923d7b4311221427848070ff44d990da39b0b274c1683f.txt` | `LICENSE-MIT` |
@@ -715,7 +717,7 @@ Copyright-holder placeholders in the canonical SPDX texts were left as published
 | `wasip2` | `1.0.4+wasi-0.2.12` | `Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT` | crate source file | `licenses/23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3.txt` | `LICENSE-MIT` |
 | `wasite` | `1.0.2` | `Apache-2.0 OR BSL-1.0 OR MIT` | canonical SPDX Apache-2.0 (rev cc4fe1ac462b) | `licenses/074e6e32c86a4c0ef8b3ed25b721ca23aca83df277cd88106ef7177c354615ff.txt` | `spdx/Apache-2.0.txt` |
 | `wasite` | `1.0.2` | `Apache-2.0 OR BSL-1.0 OR MIT` | canonical SPDX BSL-1.0 (rev cc4fe1ac462b) | `licenses/84c6ef3ea9e3254a54d0acf5d3e0c61ae011b8fef7dd6940591cf060e6380a8f.txt` | `spdx/BSL-1.0.txt` |
-| `wasite` | `1.0.2` | `Apache-2.0 OR BSL-1.0 OR MIT` | canonical SPDX MIT (rev cc4fe1ac462b) | `licenses/b05785f9f18e6716bab63424b11454513b9943a222595b70411009202fc592b5.txt` | `spdx/MIT.txt` |
+| `wasite` | `1.0.2` | `Apache-2.0 OR BSL-1.0 OR MIT` | canonical SPDX MIT, holder line from crate source | `licenses/6541972f2268957170d7339e6d0b9841bf294fb1c991d46d5c3d504fb48521a2.txt` | `spdx/MIT.txt; holder lines from README.md` |
 | `wasm-bindgen` | `0.2.130` | `MIT OR Apache-2.0` | crate source file | `licenses/a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2.txt` | `LICENSE-APACHE` |
 | `wasm-bindgen` | `0.2.130` | `MIT OR Apache-2.0` | crate source file | `licenses/378f5840b258e2779c39418f3f2d7b2ba96f1c7917dd6be0713f88305dbda397.txt` | `LICENSE-MIT` |
 | `wasm-bindgen-macro` | `0.2.130` | `MIT OR Apache-2.0` | crate source file | `licenses/a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2.txt` | `LICENSE-APACHE` |
@@ -735,11 +737,11 @@ Copyright-holder placeholders in the canonical SPDX texts were left as published
 | `winapi` | `0.3.9` | `MIT/Apache-2.0` | crate source file | `licenses/b40930bbcf80744c86c46a12bc9da056641d722716c378f5659b9e555ef833e1.txt` | `LICENSE-APACHE` |
 | `winapi` | `0.3.9` | `MIT/Apache-2.0` | crate source file | `licenses/ce7bc3499fee93d5022ef430d5e4201e79a6d9154f3974e42f41349f0569e09b.txt` | `LICENSE-MIT` |
 | `winapi-i686-pc-windows-gnu` | `0.4.0` | `MIT/Apache-2.0` | canonical SPDX Apache-2.0 (rev cc4fe1ac462b) | `licenses/074e6e32c86a4c0ef8b3ed25b721ca23aca83df277cd88106ef7177c354615ff.txt` | `spdx/Apache-2.0.txt` |
-| `winapi-i686-pc-windows-gnu` | `0.4.0` | `MIT/Apache-2.0` | canonical SPDX MIT (rev cc4fe1ac462b) | `licenses/b05785f9f18e6716bab63424b11454513b9943a222595b70411009202fc592b5.txt` | `spdx/MIT.txt` |
+| `winapi-i686-pc-windows-gnu` | `0.4.0` | `MIT/Apache-2.0` | canonical SPDX MIT, holder line from crate source | `licenses/e9b8520b07d719d6e89d921188e70ddca943afdbe3419e5806971fbc79eace45.txt` | `spdx/MIT.txt; holder lines from src/lib.rs` |
 | `winapi-util` | `0.1.11` | `Unlicense OR MIT` | crate source file | `licenses/01c266bced4a434da0051174d6bee16a4c82cf634e2679b6155d40d75012390f.txt` | `COPYING` |
 | `winapi-util` | `0.1.11` | `Unlicense OR MIT` | crate source file | `licenses/cb3c929a05e6cbc9de9ab06a4c57eeb60ca8c724bef6c138c87d3a577e27aa14.txt` | `LICENSE-MIT` |
 | `winapi-x86_64-pc-windows-gnu` | `0.4.0` | `MIT/Apache-2.0` | canonical SPDX Apache-2.0 (rev cc4fe1ac462b) | `licenses/074e6e32c86a4c0ef8b3ed25b721ca23aca83df277cd88106ef7177c354615ff.txt` | `spdx/Apache-2.0.txt` |
-| `winapi-x86_64-pc-windows-gnu` | `0.4.0` | `MIT/Apache-2.0` | canonical SPDX MIT (rev cc4fe1ac462b) | `licenses/b05785f9f18e6716bab63424b11454513b9943a222595b70411009202fc592b5.txt` | `spdx/MIT.txt` |
+| `winapi-x86_64-pc-windows-gnu` | `0.4.0` | `MIT/Apache-2.0` | canonical SPDX MIT, holder line from crate source | `licenses/e9b8520b07d719d6e89d921188e70ddca943afdbe3419e5806971fbc79eace45.txt` | `spdx/MIT.txt; holder lines from src/lib.rs` |
 | `windows` | `0.62.2` | `MIT OR Apache-2.0` | crate source file | `licenses/c16f8dcf1a368b83be78d826ea23de4079fe1b4469a0ab9ee20563f37ff3d44b.txt` | `license-apache-2.0` |
 | `windows` | `0.62.2` | `MIT OR Apache-2.0` | crate source file | `licenses/c2cfccb812fe482101a8f04597dfc5a9991a6b2748266c47ac91b6a5aae15383.txt` | `license-mit` |
 | `windows_aarch64_gnullvm` | `0.52.6` | `MIT OR Apache-2.0` | crate source file | `licenses/c16f8dcf1a368b83be78d826ea23de4079fe1b4469a0ab9ee20563f37ff3d44b.txt` | `license-apache-2.0` |

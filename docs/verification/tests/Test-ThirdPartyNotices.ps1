@@ -75,7 +75,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
     Assert-Equal 'expression parentheses and AND' 'MIT,Apache-2.0,Unicode-3.0' ((Get-SpdxLicenseIds '(MIT OR Apache-2.0) AND Unicode-3.0') -join ',')
     Assert-Throws 'expression with no identifier throws' { Get-SpdxLicenseIds '   ' } 'names no license identifier'
 
-    # 3. Hashing is independent of CRLF versus LF checkout endings.
+    # 3. Hashing is independent of CRLF versus LF checkout endings. The bundle stores LF text, so a name matches the stored bytes.
     $crlfPath = Join-Path $tempRoot 'crlf.txt'
     $lfPath = Join-Path $tempRoot 'lf.txt'
     [System.IO.File]::WriteAllText($crlfPath, "line one`r`nline two`r`n")
@@ -100,7 +100,8 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
     Assert-Throws 'missing SPDX manifest throws' { Read-SpdxManifest -SpdxDirectory (Join-Path $tempRoot 'no-such-dir') } 'manifest is missing'
 
     # 5. Full plan on the real repository: every lock package resolves to text.
-    $plan = New-NoticePlan -RepoRoot $repoRoot -SpdxDirectory $spdxDirectory
+    $holderEvidencePath = Join-Path $verificationRoot 'notices-holders.json'
+    $plan = New-NoticePlan -RepoRoot $repoRoot -SpdxDirectory $spdxDirectory -HolderEvidencePath $holderEvidencePath
     $distinctPackages = @($plan.Entries | ForEach-Object { "$($_.Package) $($_.Version)" } | Sort-Object -Unique).Count
     Assert-Equal 'every Cargo.lock package has an entry' $plan.PackageCount $distinctPackages
     Assert-Equal 'real plan lists 513 locked packages' 513 $plan.PackageCount
@@ -108,6 +109,39 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
     $firstPartyRows = @($plan.Entries | Where-Object { $_.Origin -eq 'first-party' })
     Assert-Equal 'first-party crates are three' 3 $firstPartyRows.Count
     Report-Result 'first-party rows declare MIT' (@($firstPartyRows | Where-Object { $_.Declared -cne 'MIT' }).Count -eq 0) 'a first-party row declares a different license'
+
+    # 5b. Holder evidence: verified registry lines replace the MIT placeholder; other placeholders stay visible.
+    $holderRows = @($plan.Entries | Where-Object { $_.TextSource -like '*holder line from crate source' })
+    Assert-Equal 'holder evidence applies to four MIT rows' 4 $holderRows.Count
+    $wasiteRow = @($holderRows | Where-Object { $_.Package -eq 'wasite' })[0]
+    Report-Result 'wasite MIT text carries the registry copyright line' ($wasiteRow.Content -clike '*Copyright © 2022-2026 The Wasite Contributors.*' -and $wasiteRow.Content -cnotlike '*<year>*') 'holder line was not substituted'
+    $rEfiText = [string](@($holderRows | Where-Object { $_.Package -eq 'r-efi' })[0].Content)
+    $rEfiLines = @($rEfiText -split "`n")
+    Report-Result 'r-efi MIT text carries the three registry holder lines' ($rEfiLines -ccontains 'Copyright (C) 2017-2023 Red Hat, Inc.' -and $rEfiLines -ccontains 'Copyright (C) 2019-2023 Microsoft Corporation' -and $rEfiLines -ccontains 'Copyright (C) 2022-2023 David Rheinsberg' -and $rEfiText -cnotlike '*<year>*') 'r-efi holder lines missing or placeholder left'
+    $unresolved = @($plan.Entries | Where-Object { $_.Placeholders } | ForEach-Object { "$($_.Package) $($_.Version)" } | Sort-Object -Unique)
+    Assert-Equal 'placeholders remain only for packages without a registry holder' 15 $unresolved.Count
+    Report-Result 'unresolved placeholders exclude the four holder packages' (@($unresolved | Where-Object { $_ -match '^(wasite|r-efi|winapi-)' }).Count -eq 0) 'a holder package still reports a placeholder'
+
+    $holderFixture = Join-Path $tempRoot 'holders'
+    New-Item -ItemType Directory -Path $holderFixture -Force | Out-Null
+    function Write-HolderFixture {
+        param([string] $Name, [string] $File, [string] $Line)
+        $path = Join-Path $holderFixture "$Name.json"
+        $document = [ordered]@{ schema = 1; holders = @([ordered]@{ package = 'wasite'; version = '1.0.2'; id = 'MIT'; file = $File; lines = @($Line) }) }
+        [System.IO.File]::WriteAllText($path, ($document | ConvertTo-Json -Depth 5))
+        return $path
+    }
+    $notFound = Write-HolderFixture -Name 'not-found' -File 'README.md' -Line 'Copyright 1999 Nobody At All.'
+    Assert-Throws 'holder line absent from registry source fails' { New-NoticePlan -RepoRoot $repoRoot -SpdxDirectory $spdxDirectory -HolderEvidencePath $notFound } 'holder line not found verbatim'
+    $escaping = Write-HolderFixture -Name 'escaping' -File '..\..\Cargo.toml' -Line 'workspace'
+    Assert-Throws 'holder file outside the package source fails' { New-NoticePlan -RepoRoot $repoRoot -SpdxDirectory $spdxDirectory -HolderEvidencePath $escaping } 'outside the package source'
+    $missingFile = Write-HolderFixture -Name 'missing-file' -File 'NO-SUCH-FILE.md' -Line 'Copyright © 2022-2026 The Wasite Contributors.'
+    Assert-Throws 'holder file missing from registry source fails' { New-NoticePlan -RepoRoot $repoRoot -SpdxDirectory $spdxDirectory -HolderEvidencePath $missingFile } 'missing from the registry source'
+    $unused = [System.IO.File]::ReadAllText($holderEvidencePath) -replace '"package": "wasite"', '"package": "not-in-lock"'
+    $unusedPath = Join-Path $holderFixture 'unused.json'
+    [System.IO.File]::WriteAllText($unusedPath, $unused)
+    Assert-Throws 'holder evidence that matches no placeholder fails' { New-NoticePlan -RepoRoot $repoRoot -SpdxDirectory $spdxDirectory -HolderEvidencePath $unusedPath } 'matches no placeholder text'
+    Assert-Throws 'missing holder evidence file fails' { New-NoticePlan -RepoRoot $repoRoot -SpdxDirectory $spdxDirectory -HolderEvidencePath (Join-Path $holderFixture 'absent.json') } 'Holder evidence file is missing'
 
     # 6. Missing SPDX texts make the plan fail and name every unresolved package.
     $emptySpdx = Join-Path $tempRoot 'empty-spdx'
@@ -145,12 +179,19 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
     Report-Result 'unrelated file in licenses is kept' (Test-Path -LiteralPath (Join-Path $outputRoot 'licenses/user-notes.txt')) 'user file removed'
     $rerunTable = [System.IO.File]::ReadAllBytes($tablePath)
     Report-Result 'rerun produces identical table' ([System.Linq.Enumerable]::SequenceEqual([byte[]]$goodTable, [byte[]]$rerunTable)) 'table differs on rerun'
+    $wasiteStored = Join-Path $outputRoot "licenses/$($wasiteRow.Sha256).txt"
+    Report-Result 'bundle stores the holder MIT text under its hash' ((Test-Path -LiteralPath $wasiteStored) -and ((Get-NormalizedSha256 -Path $wasiteStored) -ceq $wasiteRow.Sha256) -and ([System.IO.File]::ReadAllText($wasiteStored) -clike '*Copyright © 2022-2026 The Wasite Contributors.*')) 'holder text missing or wrong in bundle'
 
     # 9. End to end through the entry script: success on the real tree, and a clean failure with missing texts.
     $e2eOut = Join-Path $tempRoot 'e2e'
     & pwsh -NoProfile -File $generator -OutputDirectory $e2eOut *> $null
     Assert-Equal 'entry script succeeds on the real tree' 0 $LASTEXITCODE
     Report-Result 'entry script writes the table' (Test-Path -LiteralPath (Join-Path $e2eOut 'THIRD_PARTY_NOTICES.md')) 'no table written'
+    $stored = @(Get-ChildItem -LiteralPath (Join-Path $e2eOut 'licenses') -File -Filter '*.txt' | Where-Object { $_.BaseName -match '^[0-9a-f]{64}$' })
+    $badNames = @($stored | Where-Object { (Get-NormalizedSha256 -Path $_.FullName) -cne $_.BaseName })
+    Report-Result 'every stored license name is the hash of its LF-normalized bytes' ($stored.Count -gt 0 -and $badNames.Count -eq 0) "$($badNames.Count) names do not match content"
+    $withCr = @($stored | Where-Object { [System.IO.File]::ReadAllText($_.FullName).Contains("`r") })
+    Report-Result 'stored license texts contain no CR bytes' ($withCr.Count -eq 0) "$($withCr.Count) files contain CR"
 
     $failOut = Join-Path $tempRoot 'e2e-fail'
     & pwsh -NoProfile -File $generator -OutputDirectory $failOut -SpdxDirectory $emptySpdx *> $null

@@ -8,7 +8,7 @@ use std::path::Path;
 
 use super::context::{Context, text};
 use super::payload::Payload;
-use super::record::{InstallRecord, TRACKED_VARIABLES};
+use super::record::{InstallRecord, TRACKED_VARIABLES, codex_homes};
 use super::transaction::{self, Transaction};
 use crate::domain::env::{CLAUDE_CODE_GIT_BASH_PATH, OXIDE_TRACE_PATH, PATH};
 use crate::domain::layout::{Layout, is_within};
@@ -256,9 +256,9 @@ pub fn uninstall(cx: &Context<'_>) -> Result<StepOutcome, String> {
     )))
 }
 
-/// True when the user environment or the Codex configuration still names `target` or
-/// something below it. Deleting such a path would break the user's shell, so a value that
-/// cannot be read also counts as a reference.
+/// True when the user environment or any Codex configuration Oxide knows about still names
+/// `target` or something below it. Deleting such a path would break the user's shell, so a value
+/// that cannot be read also counts as a reference.
 #[must_use]
 pub fn referenced(cx: &Context<'_>, target: &Path) -> bool {
     let named = |value: &str| is_within(value, target);
@@ -270,21 +270,27 @@ pub fn referenced(cx: &Context<'_>, target: &Path) -> bool {
         Ok(value) => value.is_some_and(|value| named(&value)),
         Err(_) => true,
     });
-    let config = cx.layout.home.join(".codex").join("config.toml");
-    let in_codex = match cx.ports.state.read(&config) {
-        Ok(None) => false,
-        Ok(Some(content)) => content
-            .parse::<toml_edit::DocumentMut>()
-            .ok()
-            .and_then(|doc| {
-                doc.get("windows")?
-                    .get("shell_path")?
-                    .as_str()
-                    .map(str::to_owned)
-            })
-            .is_some_and(|value| named(&value)),
-        Err(_) => true,
+    let homes = match InstallRecord::load(cx) {
+        Ok(record) => codex_homes(cx, record.as_ref()),
+        Err(_) => return true,
     };
+    let in_codex = homes.iter().any(|home| {
+        let config = home.join("config.toml");
+        match cx.ports.state.read(&config) {
+            Ok(None) => false,
+            Ok(Some(content)) => content
+                .parse::<toml_edit::DocumentMut>()
+                .ok()
+                .and_then(|doc| {
+                    doc.get("windows")?
+                        .get("shell_path")?
+                        .as_str()
+                        .map(str::to_owned)
+                })
+                .is_some_and(|value| named(&value)),
+            Err(_) => true,
+        }
+    });
     in_path || in_variable || in_codex
 }
 

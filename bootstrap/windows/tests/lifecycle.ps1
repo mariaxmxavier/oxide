@@ -58,6 +58,19 @@ function Assert-SamePath {
     }
 }
 
+# Checks that an unrelated tool is byte-identical and that the historical log still starts with
+# its planted text. The log may only grow, because every run appends to it.
+function Assert-Bystanders {
+    param([string] $Tool, [string] $ToolHash, [string] $Log, [string] $LogText, [string] $Label)
+
+    if ((Get-FileHash -LiteralPath $Tool -Algorithm SHA256).Hash -ne $ToolHash) {
+        throw "$Label changed the unrelated tool $Tool."
+    }
+    if (-not [IO.File]::ReadAllText($Log).StartsWith($LogText, [StringComparison]::Ordinal)) {
+        throw "$Label altered a historical log line in $Log."
+    }
+}
+
 # Returns one text block describing every entry under each root, including roots that are
 # absent or are files. Equal text means nothing was created, removed or modified.
 function Get-Snapshot {
@@ -253,6 +266,15 @@ try {
         $roots = @($caseRoot, (Join-Path $profileDir '.oxide'), (Join-Path $profileDir '.claude'), (Join-Path $profileDir '.codex'))
         New-Item -ItemType Directory -Path $caseRoot | Out-Null
 
+        # Bystanders that no Oxide run may change: an independent tool and a historical log line.
+        $bystanderTool = Join-Path $homeDir '.oxide\bin\rtk.exe'
+        $bystanderLog = Join-Path $homeDir '.oxide\logs\oxide\installation.jsonl'
+        New-Item -ItemType Directory -Path (Split-Path -Parent $bystanderTool), (Split-Path -Parent $bystanderLog) -Force | Out-Null
+        [IO.File]::WriteAllText($bystanderTool, 'independent rtk')
+        [IO.File]::WriteAllText($bystanderLog, "{`"historical`":true}`n")
+        $toolHash = (Get-FileHash -LiteralPath $bystanderTool -Algorithm SHA256).Hash
+        $logText = [IO.File]::ReadAllText($bystanderLog)
+
         # Preview writes nothing and reports the planned installation.
         $before = Get-Snapshot $roots
         $preview = Invoke-Lifecycle -Mode $mode -Operation install -HomeDir $homeDir -LocalData $localData -WhatIf
@@ -267,6 +289,7 @@ try {
 
         $installed = Invoke-Lifecycle -Mode $mode -Operation install -HomeDir $homeDir -LocalData $localData
         Assert-Exit $installed 0 "$mode install"
+        Assert-Bystanders -Tool $bystanderTool -ToolHash $toolHash -Log $bystanderLog -LogText $logText -Label "$mode install"
         $record = Get-Content -LiteralPath $recordPath -Raw | ConvertFrom-Json
         $activeId = $record.active.id
         if ($activeId -isnot [string] -or $activeId -cnotmatch '^oxide-[0-9A-Fa-f]{16}\z') {
@@ -341,6 +364,7 @@ try {
 
         $uninstalled = Invoke-Lifecycle -Mode $mode -Operation uninstall -HomeDir $homeDir -LocalData $localData
         Assert-Exit $uninstalled 0 "$mode uninstall"
+        Assert-Bystanders -Tool $bystanderTool -ToolHash $toolHash -Log $bystanderLog -LogText $logText -Label "$mode uninstall"
         if (Test-Path -LiteralPath $releaseDir) { throw "$mode uninstall left release $activeId on disk." }
         if (Test-Path -LiteralPath $recordPath) { throw "$mode uninstall left the install record." }
         $afterUninstall = Invoke-Lifecycle -Mode $mode -Operation status -HomeDir $homeDir -LocalData $localData
