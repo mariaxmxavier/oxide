@@ -26,7 +26,7 @@ fn passing_checks_and_unset_trace_pass_with_trace_skipped() {
             ("trace-start-exit", CheckStatus::Skipped),
         ]
     );
-    assert_eq!(report.results[2].detail, "SILL_TRACE not set");
+    assert_eq!(report.results[2].detail, "OXIDE_TRACE_PATH not set");
     assert!(report.passed(), "skipped checks must not fail the report");
 }
 

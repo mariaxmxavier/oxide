@@ -39,11 +39,6 @@ pub trait FileSystem {
     /// # Errors
     /// Returns [`FsError::Io`] on failure.
     fn create_empty_file(&self, path: &Path) -> Result<(), FsError>;
-    /// Renames within one volume.
-    ///
-    /// # Errors
-    /// Returns [`FsError::Io`] on failure.
-    fn rename(&self, from: &Path, to: &Path) -> Result<(), FsError>;
     /// Copies a file and returns the byte count.
     ///
     /// # Errors

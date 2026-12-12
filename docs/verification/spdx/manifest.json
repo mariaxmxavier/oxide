@@ -1,0 +1,28 @@
+{
+  "source": "https://github.com/spdx/license-list-data/tree/cc4fe1ac462bd3ad3c81a07234baf7d9541ee871/text",
+  "revision": "cc4fe1ac462bd3ad3c81a07234baf7d9541ee871",
+  "retrieved": "2026-12-12",
+  "note": "Canonical SPDX license-list-data text files, copied byte-for-byte. sha256 is over the text with CRLF normalized to LF. Copyright-holder placeholders are kept as published by SPDX.",
+  "licenses": {
+    "MIT": {
+      "file": "MIT.txt",
+      "sha256": "b05785f9f18e6716bab63424b11454513b9943a222595b70411009202fc592b5"
+    },
+    "Apache-2.0": {
+      "file": "Apache-2.0.txt",
+      "sha256": "074e6e32c86a4c0ef8b3ed25b721ca23aca83df277cd88106ef7177c354615ff"
+    },
+    "Zlib": {
+      "file": "Zlib.txt",
+      "sha256": "bfb1112d49db5b1daecdfef24bd7e2f3ea0bafb33aa67aa0ab51e2bf8407c03d"
+    },
+    "BSL-1.0": {
+      "file": "BSL-1.0.txt",
+      "sha256": "84c6ef3ea9e3254a54d0acf5d3e0c61ae011b8fef7dd6940591cf060e6380a8f"
+    },
+    "LGPL-2.1-or-later": {
+      "file": "LGPL-2.1-or-later.txt",
+      "sha256": "5749785c8bdefafcb5d798270ed0a967036fe2ca63dcedade1627565dfef81d2"
+    }
+  }
+}

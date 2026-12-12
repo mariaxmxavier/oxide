@@ -1,4 +1,4 @@
-//! `CurlDownloader`: downloads with `curl.exe` and hashes with `certutil.exe`.
+//! Computes executable hashes with `certutil.exe`.
 //!
 //! Both tools run through the injected [`Runner`], so no shell is involved and every
 //! output line reaches the caller's `on_line` callback as it arrives.
@@ -8,18 +8,16 @@ use std::path::Path;
 use crate::application::ports::download::{Downloader, ToolError};
 use crate::application::ports::runner::{CommandSpec, Runner};
 
-/// Name of the download tool, as it appears in errors.
-const CURL: &str = "curl.exe";
 /// Name of the hashing tool, as it appears in errors.
 const CERTUTIL: &str = "certutil.exe";
 
-/// Downloads over HTTPS with `curl.exe` and computes SHA-256 with `certutil.exe`.
+/// Computes SHA-256 with `certutil.exe`.
 pub struct CurlDownloader<'a> {
     runner: &'a dyn Runner,
 }
 
 impl<'a> CurlDownloader<'a> {
-    /// Creates a downloader that runs tools through `runner`.
+    /// Creates a hasher that runs tools through `runner`.
     #[must_use]
     pub const fn new(runner: &'a dyn Runner) -> Self {
         Self { runner }
@@ -27,30 +25,6 @@ impl<'a> CurlDownloader<'a> {
 }
 
 impl Downloader for CurlDownloader<'_> {
-    fn download(
-        &self,
-        url: &str,
-        dest: &Path,
-        on_line: &mut dyn FnMut(&str),
-    ) -> Result<(), ToolError> {
-        if !url.starts_with("https://") {
-            return Err(ToolError {
-                tool: CURL,
-                reason: "refusing a non-HTTPS URL".to_string(),
-            });
-        }
-        let args = vec![
-            "-fsSL".to_string(),
-            "--proto".to_string(),
-            "=https".to_string(),
-            "--tlsv1.2".to_string(),
-            "-o".to_string(),
-            dest.to_string_lossy().into_owned(),
-            url.to_string(),
-        ];
-        run_tool(self.runner, CURL, args, on_line).map(|_| ())
-    }
-
     fn sha256(&self, path: &Path) -> Result<String, ToolError> {
         let args = vec![
             "-hashfile".to_string(),

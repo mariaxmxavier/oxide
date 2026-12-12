@@ -1,4 +1,3 @@
-//! External tool adapters: download, hash and archive extraction.
+//! External tool adapters.
 
-pub mod archive;
 pub mod download;

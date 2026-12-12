@@ -6,6 +6,5 @@ pub mod env;
 pub mod layout;
 pub mod options;
 pub mod outcome;
-pub mod pins;
 pub mod plan;
 pub mod step;

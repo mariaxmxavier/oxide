@@ -10,7 +10,7 @@ use crate::domain::commands::Agent;
 use crate::infrastructure::platform::windows::processes;
 
 /// Program names tried in order when looking up the Codex CLI on `PATH`.
-const CODEX_PROGRAMS: &[&str] = &["codex", "codex.cmd"];
+pub(super) const CODEX_PROGRAMS: &[&str] = &["codex", "codex.cmd"];
 
 /// Looks up the Codex CLI on `PATH`.
 pub struct CodexCli;

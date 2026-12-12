@@ -2,96 +2,89 @@
 //!
 //! [`check`] and [`apply`] dispatch on [`StepId`]. Fallible step bodies return
 //! `Result<_, String>`; an `Err` becomes [`StepOutcome::Failed`] or a `Missing` reason.
+//! Install steps that change the machine run inside the transaction journal (see
+//! [`transaction`]), so a failure at any point can be rolled back.
 
 pub mod agents;
 pub mod context;
-pub mod dotfiles;
 pub mod env;
+pub mod legacy;
 pub mod oxide;
-pub mod rtk;
-pub mod sill;
-pub mod uninstall;
+pub mod payload;
+pub mod record;
+pub mod transaction;
 
 use crate::domain::outcome::StepOutcome;
 use crate::domain::plan::StepCheck;
 use crate::domain::step::StepId;
 
+use agents::Agent;
+use transaction::Transaction;
+
 pub use context::Context;
 
-/// True for steps that run on every install even when their check is satisfied. `dotfiles
-/// install` is idempotent, so install always reapplies it; `oxide status` still reports it.
-/// `Dotfiles` runs first and re-copies `~/.claude/settings.json` and `~/.codex/hooks.json` from
-/// the harness image, which drops the rtk hooks, so `Rtk` must reapply them after it on every
-/// install (its check only looks at rtk.exe and its version, which stay satisfied).
+/// True for steps that run on every install even when their check is satisfied. The runtime
+/// is always rebuilt and re-verified, and the release identity makes an unchanged build a
+/// no-op. Commit always runs so that the journal of a run is never left behind.
 #[must_use]
 pub const fn always_applies(id: StepId) -> bool {
-    matches!(id, StepId::Dotfiles | StepId::Rtk)
+    matches!(id, StepId::StageRuntime | StepId::Commit)
 }
 
-/// Read-only check for one step. Never changes files, env or the registry.
+/// Read-only check for one step. Never changes files, the environment or the registry.
 #[must_use]
 pub fn check(cx: &Context<'_>, id: StepId) -> StepCheck {
     let result = match id {
-        StepId::Dotfiles => Ok(dotfiles::check()),
-        StepId::Manifests => Ok(match cx.pins() {
-            Ok(_) => StepCheck::Satisfied,
-            Err(reason) => StepCheck::Missing(reason),
-        }),
-        StepId::SillDownload => sill::download_check(cx),
-        StepId::SillExtract => sill::extract_check(cx),
-        StepId::SillSource => sill::source_check(cx),
-        StepId::SillBuild => sill::build_check(cx),
-        StepId::SillOverlay => sill::overlay_check(cx),
-        StepId::OxideBinaries => Ok(oxide::binaries_check(cx)),
-        StepId::ShimLinks => oxide::shims_check(cx),
+        StepId::Recover => oxide::recover_check(cx),
         StepId::LogLayout => Ok(oxide::logs_check(cx)),
-        StepId::ConfigureClaude => Ok(agents::check_claude(cx)),
-        StepId::ConfigureCodex => Ok(agents::check_codex(cx)),
-        StepId::ClaudeHook => Ok(agents::check_claude_hook(cx)),
-        StepId::Rtk => Ok(rtk::check(cx)),
-        StepId::Verify => Ok(agents::check_verify(cx)),
-        StepId::UserEnv => env::user_env_check(cx),
-        StepId::UninstallRtk => Ok(uninstall::rtk_check(cx)),
-        StepId::UninstallEnv => env::uninstall_env_check(cx),
-        StepId::UninstallShims => Ok(uninstall::shims_check(cx)),
-        StepId::UninstallSill => uninstall::sill_check(cx),
+        StepId::StageRuntime => oxide::stage_check(cx),
+        StepId::RecordInstall => oxide::record_check(cx),
+        StepId::PublishHelper => oxide::helper_check(cx),
+        StepId::ConfigureClaude => agents::check(cx, Agent::Claude),
+        StepId::ConfigureCodex => agents::check(cx, Agent::Codex),
+        StepId::UserEnv => env::check_active(cx),
+        StepId::Verify => agents::verify_check(cx),
+        StepId::Commit => oxide::commit_check(cx),
+        StepId::RetireLegacy => legacy::check(cx),
+        StepId::UninstallEnv => env::check_uninstall(cx),
+        StepId::UninstallAgents => agents::uninstall_check(cx),
+        StepId::UninstallRelease => oxide::release_uninstall_check(cx),
     };
     result.unwrap_or_else(StepCheck::Missing)
 }
 
-/// Applies one step. `on_line` receives each child output line (verbose output).
+/// Applies one step.
 #[must_use]
-pub fn apply(cx: &Context<'_>, id: StepId, on_line: &mut dyn FnMut(&str)) -> StepOutcome {
+pub fn apply(cx: &Context<'_>, id: StepId) -> StepOutcome {
     let result = match id {
-        StepId::Dotfiles => dotfiles::apply(cx, on_line),
-        StepId::Manifests => manifests(cx),
-        StepId::SillDownload => sill::download(cx, on_line),
-        StepId::SillExtract => sill::extract(cx, on_line),
-        StepId::SillSource => sill::source(cx, on_line),
-        StepId::SillBuild => sill::build(cx, on_line),
-        StepId::SillOverlay => sill::overlay(cx),
-        StepId::OxideBinaries => oxide::binaries(cx, on_line),
-        StepId::ShimLinks => oxide::shims(cx),
+        StepId::Recover => oxide::recover(cx),
         StepId::LogLayout => oxide::logs(cx),
-        StepId::ConfigureClaude => agents::configure_claude(cx, on_line),
-        StepId::UserEnv => env::user_env(cx),
-        StepId::ConfigureCodex => agents::configure_codex(cx, on_line),
-        StepId::ClaudeHook => agents::configure_claude_hook(cx, on_line),
-        StepId::Rtk => rtk::apply(cx, on_line),
-        StepId::Verify => agents::verify(cx, on_line),
-        StepId::UninstallRtk => uninstall::rtk(cx, on_line),
-        StepId::UninstallEnv => env::uninstall_env(cx),
-        StepId::UninstallShims => uninstall::shims(cx),
-        StepId::UninstallSill => uninstall::sill(cx),
+        StepId::StageRuntime => with_transaction(cx, |tx| oxide::stage(cx, tx)),
+        StepId::RecordInstall => with_transaction(cx, |tx| oxide::record(cx, tx)),
+        StepId::PublishHelper => with_transaction(cx, |tx| oxide::publish_helper(cx, tx)),
+        StepId::ConfigureClaude => {
+            with_transaction(cx, |tx| agents::configure(cx, tx, Agent::Claude))
+        }
+        StepId::ConfigureCodex => {
+            with_transaction(cx, |tx| agents::configure(cx, tx, Agent::Codex))
+        }
+        StepId::UserEnv => with_transaction(cx, |tx| env::activate(cx, tx)),
+        StepId::Verify => with_transaction(cx, |tx| agents::verify(cx, tx)),
+        StepId::Commit => oxide::commit(cx),
+        StepId::RetireLegacy => legacy::retire(cx),
+        StepId::UninstallEnv => env::uninstall(cx),
+        StepId::UninstallAgents => agents::uninstall(cx),
+        StepId::UninstallRelease => oxide::release_uninstall(cx),
     };
     result.unwrap_or_else(StepOutcome::Failed)
 }
 
-/// Step 2: loads and validates the pins (the adapter rejects unsupported lines).
-fn manifests(cx: &Context<'_>) -> Result<StepOutcome, String> {
-    let pins = cx.pins()?;
-    Ok(StepOutcome::Ok(format!(
-        "sill {}, codex policy {} (patch base {})",
-        pins.sill.version, pins.codex.policy, pins.codex.patch_base
-    )))
+/// Runs `step` with the install transaction open. The journal is created on first use and
+/// persists until commit or rollback.
+fn with_transaction<T>(
+    cx: &Context<'_>,
+    step: impl FnOnce(&mut Transaction<'_, '_>) -> Result<T, String>,
+) -> Result<T, String> {
+    let mut tx = Transaction::open(cx)?;
+    step(&mut tx)
 }

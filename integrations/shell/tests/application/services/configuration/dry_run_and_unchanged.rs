@@ -10,7 +10,7 @@ fn dry_run_plans_without_applying() {
         .run(&shell("bash.exe"), Path::new("home"), DryRun::new(true))
         .unwrap_or_else(|error| unreachable!("{error}"));
     assert_eq!(configurator.applied.get(), 0);
-    assert!(outcome.plan.changed);
+    assert!(outcome.plan.status.changed());
     assert_eq!(outcome.backup, None);
 }
 

@@ -1,3 +1,4 @@
+use super::planning::Supported;
 use super::*;
 
 #[test]
@@ -8,7 +9,7 @@ fn apply_backs_up_existing_file_before_writing() {
         .files
         .borrow_mut()
         .insert(target.clone(), "model = \"m\"\n".to_owned());
-    let configurator = CodexConfigurator::new(&files, &FixedClock);
+    let configurator = CodexConfigurator::with_capability(&files, &FixedClock, &Supported);
     let plan = configurator
         .plan(&shell, &home)
         .unwrap_or_else(|error| unreachable!("{error}"));
@@ -28,7 +29,7 @@ fn apply_backs_up_existing_file_before_writing() {
 #[test]
 fn apply_without_existing_file_writes_no_backup() {
     let (files, shell, home) = fixture();
-    let configurator = CodexConfigurator::new(&files, &FixedClock);
+    let configurator = CodexConfigurator::with_capability(&files, &FixedClock, &Supported);
     let plan = configurator
         .plan(&shell, &home)
         .unwrap_or_else(|error| unreachable!("{error}"));
@@ -47,7 +48,7 @@ fn second_backup_in_the_same_second_gets_a_new_name() {
         .files
         .borrow_mut()
         .insert(target, "model = \"m\"\n".to_owned());
-    let configurator = CodexConfigurator::new(&files, &FixedClock);
+    let configurator = CodexConfigurator::with_capability(&files, &FixedClock, &Supported);
     let first_plan = configurator
         .plan(&shell, &home)
         .unwrap_or_else(|error| unreachable!("{error}"));
@@ -93,7 +94,7 @@ fn failed_backup_leaves_target_untouched() {
         .files
         .borrow_mut()
         .insert(target.clone(), "model = \"m\"\n".to_owned());
-    let configurator = CodexConfigurator::new(&files, &FixedClock);
+    let configurator = CodexConfigurator::with_capability(&files, &FixedClock, &Supported);
     let plan = configurator
         .plan(&shell, &home)
         .unwrap_or_else(|error| unreachable!("{error}"));

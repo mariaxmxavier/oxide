@@ -30,7 +30,7 @@ pub(super) fn discovered() -> DiscoveredShell {
     DiscoveredShell {
         path: ShellPath::new(std::env::temp_dir().join("bash.exe"))
             .unwrap_or_else(|error| unreachable!("{error}")),
-        version: "sill 0.6.4".to_owned(),
+        version: "brush 0.6.4".to_owned(),
         source: "installed".to_owned(),
     }
 }

@@ -1,361 +1,339 @@
-//! Steps 11, 13, 14 and 16: `oxide-shell` validates the shell for Claude, configures Codex,
-//! registers the Claude `PreToolUse` hook and verifies the installation. Each runs on every
-//! install, so their checks are never cached.
+//! Optional agents: Claude Code and Codex are configured only when they are installed and
+//! support shell selection. Oxide never writes an absent or unsupported agent, and uninstall
+//! removes only the registrations it created.
 
-use crate::application::steps::context::{Context, command};
+use std::path::{Path, PathBuf};
+
+use serde_json::Value;
+use toml_edit::{DocumentMut, Item};
+
+use super::context::{Context, command, text};
+use super::payload::{Payload, last_line};
+use super::transaction::{self, Transaction};
+use crate::domain::layout::Layout;
 use crate::domain::outcome::StepOutcome;
+use crate::domain::plan::StepCheck;
 
-/// Runs `oxide-shell` with `args` and returns its exit code and output lines.
-fn run_oxide_shell(
-    cx: &Context<'_>,
-    args: Vec<String>,
-    on_line: &mut dyn FnMut(&str),
-) -> Result<(i32, Vec<String>), String> {
-    run_oxide_shell_with_env(cx, args, Vec::new(), on_line)
+/// Command registered as the Claude Code `PreToolUse` hook for Bash.
+pub const HOOK: &str = "~/.oxide/bin/oxide-shell.exe hook claude-pre-tool-use";
+
+/// An optional client that runs Oxide's shell.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Agent {
+    /// Claude Code, configured through `settings.json`.
+    Claude,
+    /// Codex, configured through `[windows] shell_path` in `config.toml`.
+    Codex,
 }
 
-fn run_oxide_shell_with_env(
-    cx: &Context<'_>,
-    args: Vec<String>,
-    env: Vec<(String, String)>,
-    on_line: &mut dyn FnMut(&str),
-) -> Result<(i32, Vec<String>), String> {
-    let program = cx.oxide_shell().display().to_string();
-    let mut spec = command(&program, args, None);
-    spec.env = env;
-    cx.run(&spec, on_line)
+impl Agent {
+    /// Name used on the command line and in messages.
+    #[must_use]
+    pub const fn name(self) -> &'static str {
+        match self {
+            Agent::Claude => "claude",
+            Agent::Codex => "codex",
+        }
+    }
+
+    /// The settings file of this agent beneath a profile directory.
+    #[must_use]
+    pub fn config_path(self, home: &Path) -> PathBuf {
+        match self {
+            Agent::Claude => home.join(".claude").join("settings.json"),
+            Agent::Codex => home.join(".codex").join("config.toml"),
+        }
+    }
 }
 
-/// First non-empty output line, used as the failure reason.
-fn exit_message(code: i32, lines: &[String]) -> String {
-    let first = lines
+const AGENTS: [Agent; 2] = [Agent::Claude, Agent::Codex];
+
+/// Runs `oxide-shell configure <agent> --shell <bash>` with `--dry-run` when `dry` is set.
+/// The profile is `profile`, so a staging directory can receive the write instead.
+fn report(
+    cx: &Context<'_>,
+    bin: &Path,
+    agent: Agent,
+    profile: &Path,
+    dry: bool,
+) -> Result<Value, String> {
+    let mut args = vec![
+        "configure".to_owned(),
+        agent.name().to_owned(),
+        "--shell".to_owned(),
+        bin.join("bash.exe").display().to_string(),
+        "--no-log".to_owned(),
+    ];
+    if agent == Agent::Codex {
+        args.push("--codex-home".to_owned());
+        args.push(profile.join(".codex").display().to_string());
+    }
+    if dry {
+        args.push("--dry-run".to_owned());
+    }
+    let mut spec = command(
+        &bin.join("oxide-shell.exe").display().to_string(),
+        args,
+        None,
+    );
+    let home = profile.display().to_string();
+    spec.env = vec![
+        ("USERPROFILE".to_owned(), home.clone()),
+        ("HOME".to_owned(), home),
+        ("OXIDE_TRACE_PATH".to_owned(), String::new()),
+    ];
+    let (code, lines) = cx.run(&spec, &mut |_| {})?;
+    if code != 0 {
+        return Err(format!(
+            "{} probe exited {code}: {}",
+            agent.name(),
+            last_line(&lines)
+        ));
+    }
+    lines
         .iter()
-        .map(|line| line.trim())
-        .find(|line| !line.is_empty())
-        .unwrap_or("no output");
-    format!("oxide-shell exited with code {code}: {first}")
+        .find_map(|line| {
+            serde_json::from_str::<Value>(line)
+                .ok()
+                .filter(|doc| doc.get("status").is_some())
+        })
+        .ok_or_else(|| format!("invalid {} configuration response", agent.name()))
 }
 
-/// Bash path as a string argument.
-fn bash_arg(cx: &Context<'_>) -> Result<String, String> {
-    Ok(cx.installed_bash()?.display().to_string())
+/// True when the agent accepts the shell, false when it is absent or unsupported. Any other
+/// status, or an `applied` flag on a skipped agent, is an error.
+fn supported(doc: &Value) -> Result<bool, String> {
+    match doc["status"].as_str() {
+        Some("configured" | "unchanged") => Ok(true),
+        Some("agent-absent" | "unsupported") if doc["applied"] == false => Ok(false),
+        _ => Err("invalid configuration status or applied flag".to_owned()),
+    }
 }
 
-/// Log directory as a string argument.
-fn logs_arg(cx: &Context<'_>) -> String {
-    cx.layout.logs_dir().display().to_string()
+/// Status check: the agent already has the active shell, or it is not installed.
+///
+/// # Errors
+/// Returns a message when the step cannot be evaluated or applied.
+pub fn check(cx: &Context<'_>, agent: Agent) -> Result<StepCheck, String> {
+    let Some(target) = transaction::target(cx)? else {
+        return Ok(StepCheck::Missing(
+            "no runtime release is staged".to_owned(),
+        ));
+    };
+    let bin = target.bin_dir(&cx.layout);
+    let doc = report(cx, &bin, agent, &cx.layout.home, true)?;
+    if supported(&doc)? && doc["changed"] == true {
+        return Ok(StepCheck::Missing(format!(
+            "{} configuration requires an update",
+            agent.name()
+        )));
+    }
+    Ok(StepCheck::Satisfied)
 }
 
-/// Step 11: `oxide-shell configure claude --shell <bash> --dry-run`. Runs before any env change.
-pub fn configure_claude(
+/// Activation step: writes the shell selection into the agent settings when supported.
+///
+/// The change is first made in a scratch profile, so the real file is replaced only with a
+/// complete, verified result. The replacement is journaled with its backup.
+///
+/// # Errors
+/// Returns a message when the probe fails, the staged result is inconsistent or the file
+/// cannot be replaced.
+pub fn configure(
     cx: &Context<'_>,
-    on_line: &mut dyn FnMut(&str),
+    tx: &mut Transaction<'_, '_>,
+    agent: Agent,
 ) -> Result<StepOutcome, String> {
-    let args = vec![
-        "configure".to_owned(),
-        "claude".to_owned(),
-        "--shell".to_owned(),
-        bash_arg(cx)?,
-        "--dry-run".to_owned(),
-    ];
-    let (code, lines) = run_oxide_shell(cx, args, on_line)?;
-    if code != 0 {
-        return Err(exit_message(code, &lines));
+    let payload: Payload = tx.candidate()?.clone();
+    let bin = payload.bin_dir(&cx.layout);
+    let home = cx.layout.home.clone();
+    let doc = report(cx, &bin, agent, &home, true)?;
+    let status = doc["status"].as_str().unwrap_or_default().to_owned();
+    if !supported(&doc)? {
+        return Ok(StepOutcome::Skipped(format!(
+            "{}: {status}; not configured",
+            agent.name()
+        )));
     }
-    Ok(StepOutcome::Ok(
-        "validated the Sill shell for Claude Code".to_owned(),
-    ))
-}
-
-/// Step 13: `oxide-shell configure codex`. Lines starting with `warning:` become a warning.
-pub fn configure_codex(
-    cx: &Context<'_>,
-    on_line: &mut dyn FnMut(&str),
-) -> Result<StepOutcome, String> {
-    let codex_home = cx.layout.home.join(".codex").display().to_string();
-    let args = vec![
-        "configure".to_owned(),
-        "codex".to_owned(),
-        "--shell".to_owned(),
-        bash_arg(cx)?,
-        "--codex-home".to_owned(),
-        codex_home,
-        "--log-dir".to_owned(),
-        logs_arg(cx),
-    ];
-    let (code, lines) = run_oxide_shell(cx, args, on_line)?;
-    if code != 0 {
-        return Err(exit_message(code, &lines));
+    if doc["changed"] != true {
+        return Ok(StepOutcome::Skipped(format!(
+            "{}: {status}; unchanged",
+            agent.name()
+        )));
     }
-    Ok(outcome_from_warnings(
-        &lines,
-        "set Codex [windows] shell_path",
-    ))
-}
-
-/// Step 14: `oxide-shell configure claude --shell <bash> --log-dir <logs>`. Registers the
-/// subagent `PreToolUse` hook in `~/.claude/settings.json`; the command backs up the file first
-/// and is idempotent. Lines starting with `warning:` become a warning.
-pub fn configure_claude_hook(
-    cx: &Context<'_>,
-    on_line: &mut dyn FnMut(&str),
-) -> Result<StepOutcome, String> {
-    let args = vec![
-        "configure".to_owned(),
-        "claude".to_owned(),
-        "--shell".to_owned(),
-        bash_arg(cx)?,
-        "--log-dir".to_owned(),
-        logs_arg(cx),
-    ];
-    let (code, lines) = run_oxide_shell(cx, args, on_line)?;
-    if code != 0 {
-        return Err(exit_message(code, &lines));
+    let target = agent.config_path(&home);
+    cx.check_path(&target)?;
+    let before = cx.digest_if_exists(&target)?;
+    let scratch = cx.scratch()?;
+    let staged = agent.config_path(scratch.path());
+    if cx.ports.fs.exists(&target) {
+        cx.ports.state.copy(&target, &staged, false).map_err(text)?;
     }
-    Ok(outcome_from_warnings(
-        &lines,
-        "registered the Claude PreToolUse hook",
-    ))
-}
-
-/// `Warn` with the joined `warning:` lines when there are any, otherwise `Ok(ok_text)`.
-fn outcome_from_warnings(lines: &[String], ok_text: &str) -> StepOutcome {
-    let warnings: Vec<String> = lines
-        .iter()
-        .filter_map(|line| line.strip_prefix("warning:"))
-        .map(|warning| warning.trim().to_owned())
-        .collect();
-    if warnings.is_empty() {
-        StepOutcome::Ok(ok_text.to_owned())
-    } else {
-        StepOutcome::Warn(warnings.join("; "))
+    let applied = report(cx, &bin, agent, scratch.path(), false)?;
+    if !supported(&applied)? || applied["applied"] != true {
+        return Err(format!("{} support changed during staging", agent.name()));
     }
-}
-
-/// Step 16: `oxide-shell verify --shell <bash> --log-dir <logs>`.
-pub fn verify(cx: &Context<'_>, on_line: &mut dyn FnMut(&str)) -> Result<StepOutcome, String> {
-    let args = vec![
-        "verify".to_owned(),
-        "--shell".to_owned(),
-        bash_arg(cx)?,
-        "--log-dir".to_owned(),
-        logs_arg(cx),
-    ];
-    let (code, lines) = run_oxide_shell(cx, args, on_line)?;
-    if code != 0 {
-        return Err(exit_message(code, &lines));
+    if cx.digest_if_exists(&target)? != before {
+        return Err(format!(
+            "{} settings changed while Oxide was preparing them; run install again",
+            agent.name()
+        ));
     }
-    Ok(StepOutcome::Ok("verified the Sill shell".to_owned()))
+    tx.replace_file(&target, &staged)?;
+    Ok(StepOutcome::Ok(format!("{}: {status}", agent.name())))
 }
 
-/// Builds the Codex configuration probe command; `--dry-run` keeps it read-only.
-fn codex_check_args(shell: &str, codex_home: &str, log_dir: &str) -> Vec<String> {
-    vec![
-        "configure".to_owned(),
-        "codex".to_owned(),
-        "--shell".to_owned(),
-        shell.to_owned(),
-        "--codex-home".to_owned(),
-        codex_home.to_owned(),
-        "--log-dir".to_owned(),
-        log_dir.to_owned(),
-        "--dry-run".to_owned(),
-        "--no-log".to_owned(),
-    ]
-}
-
-fn claude_check_args(shell: &str) -> Vec<String> {
-    vec![
-        "configure".to_owned(),
-        "claude".to_owned(),
-        "--shell".to_owned(),
-        shell.to_owned(),
-        "--dry-run".to_owned(),
-        "--no-log".to_owned(),
-    ]
-}
-
-fn verify_check_args(shell: &str, log_dir: &str) -> Vec<String> {
-    vec![
-        "verify".to_owned(),
-        "--shell".to_owned(),
-        shell.to_owned(),
-        "--log-dir".to_owned(),
-        log_dir.to_owned(),
-        "--no-log".to_owned(),
-    ]
-}
-
-fn check_outcome(code: i32, lines: &[String]) -> crate::domain::plan::StepCheck {
-    use crate::domain::plan::StepCheck;
-    if code == 0 {
-        StepCheck::Satisfied
-    } else {
-        StepCheck::Missing(exit_message(code, lines))
-    }
-}
-
-/// Reads the `changed` flag of a dry-run `configure` report: satisfied when it is `false`.
-fn changed_check_outcome(
-    code: i32,
-    lines: &[String],
-    stale: &str,
-    invalid: &str,
-) -> crate::domain::plan::StepCheck {
-    use crate::domain::plan::StepCheck;
-    if code != 0 {
-        return check_outcome(code, lines);
-    }
-    let changed = lines.iter().find_map(|line| {
-        serde_json::from_str::<serde_json::Value>(line)
-            .ok()
-            .and_then(|value| value.get("changed")?.as_bool())
-    });
-    match changed {
-        Some(false) => StepCheck::Satisfied,
-        Some(true) => StepCheck::Missing(stale.to_owned()),
-        None => StepCheck::Missing(invalid.to_owned()),
-    }
-}
-
-fn codex_check_outcome(code: i32, lines: &[String]) -> crate::domain::plan::StepCheck {
-    changed_check_outcome(
-        code,
-        lines,
-        "Codex shell configuration is missing or stale",
-        "oxide-shell returned invalid Codex status",
-    )
-}
-
-fn claude_hook_check_outcome(code: i32, lines: &[String]) -> crate::domain::plan::StepCheck {
-    changed_check_outcome(
-        code,
-        lines,
-        "Claude PreToolUse hook is missing or stale",
-        "oxide-shell returned invalid Claude hook status",
-    )
-}
-
-/// Read-only status probe for Claude shell configuration.
-pub fn check_claude(cx: &Context<'_>) -> crate::domain::plan::StepCheck {
-    let shell = match bash_arg(cx) {
-        Ok(shell) => shell,
-        Err(error) => return crate::domain::plan::StepCheck::Missing(error),
+/// Verification check: the active runtime passes `oxide-shell verify`.
+///
+/// # Errors
+/// Returns a message when the step cannot be evaluated or applied.
+pub fn verify_check(cx: &Context<'_>) -> Result<StepCheck, String> {
+    let Some(target) = transaction::target(cx)? else {
+        return Ok(StepCheck::Missing(
+            "no runtime release is staged".to_owned(),
+        ));
     };
-    let args = claude_check_args(&shell);
-    run_check(cx, args)
+    match target.verify_in(cx, &target.dir(&cx.layout)) {
+        Ok(()) => Ok(StepCheck::Satisfied),
+        Err(reason) => Ok(StepCheck::Missing(reason)),
+    }
 }
 
-/// Read-only status probe for Codex configuration.
-pub fn check_codex(cx: &Context<'_>) -> crate::domain::plan::StepCheck {
-    let shell = match bash_arg(cx) {
-        Ok(shell) => shell,
-        Err(error) => return crate::domain::plan::StepCheck::Missing(error),
+/// Activation step: verifies the candidate release in place before the commit point.
+///
+/// # Errors
+/// Returns a message when the candidate fails its checksums or its shell verification.
+pub fn verify(cx: &Context<'_>, tx: &Transaction<'_, '_>) -> Result<StepOutcome, String> {
+    let payload = tx.candidate()?;
+    payload.verify_in(cx, &payload.dir(&cx.layout))?;
+    Ok(StepOutcome::Ok(format!(
+        "{} passed shell verification",
+        payload.id
+    )))
+}
+
+/// Uninstall check: no Oxide-owned shell selection or hook remains in the agent settings.
+///
+/// # Errors
+/// Returns a message when the step cannot be evaluated or applied.
+pub fn uninstall_check(cx: &Context<'_>) -> Result<StepCheck, String> {
+    for agent in AGENTS {
+        if read_registration(cx, agent)?.is_some() {
+            return Ok(StepCheck::Missing(format!(
+                "{} still registers Oxide",
+                agent.name()
+            )));
+        }
+    }
+    Ok(StepCheck::Satisfied)
+}
+
+/// Uninstall: removes only Oxide's shell selection and hook from each agent's settings.
+///
+/// Other keys, hooks and formatting of the user's file are not changed.
+///
+/// # Errors
+/// Returns a message when a settings file cannot be parsed or written.
+pub fn uninstall(cx: &Context<'_>) -> Result<StepOutcome, String> {
+    let mut removed = Vec::new();
+    for agent in AGENTS {
+        let target = agent.config_path(&cx.layout.home);
+        if let Some(content) = read_registration(cx, agent)? {
+            cx.check_path(&target)?;
+            cx.ports.state.write(&target, &content).map_err(text)?;
+            removed.push(agent.name());
+        }
+    }
+    if removed.is_empty() {
+        return Ok(StepOutcome::Skipped("no Oxide registrations".to_owned()));
+    }
+    Ok(StepOutcome::Ok(format!(
+        "removed Oxide registrations from {}",
+        removed.join(", ")
+    )))
+}
+
+/// Reads an agent settings file and returns its content with Oxide's registration removed,
+/// or `None` when there is nothing to remove.
+fn read_registration(cx: &Context<'_>, agent: Agent) -> Result<Option<String>, String> {
+    let target = agent.config_path(&cx.layout.home);
+    let Some(content) = cx.ports.state.read(&target).map_err(text)? else {
+        return Ok(None);
     };
-    let home = cx.layout.home.join(".codex").display().to_string();
-    match run_oxide_shell(
-        cx,
-        codex_check_args(&shell, &home, &logs_arg(cx)),
-        &mut |_| {},
-    ) {
-        Ok((code, lines)) => codex_check_outcome(code, &lines),
-        Err(error) => crate::domain::plan::StepCheck::Missing(error),
+    match agent {
+        Agent::Claude => unmerge_claude(&content),
+        Agent::Codex => unmerge_codex(&cx.layout, &content),
     }
 }
 
-/// Read-only status probe for the Claude `PreToolUse` hook (dry-run `changed` flag).
-pub fn check_claude_hook(cx: &Context<'_>) -> crate::domain::plan::StepCheck {
-    let shell = match bash_arg(cx) {
-        Ok(shell) => shell,
-        Err(error) => return crate::domain::plan::StepCheck::Missing(error),
+/// Removes the Oxide `PreToolUse` hook from a Claude settings document.
+///
+/// # Errors
+/// Returns a message when the document is not JSON.
+pub fn unmerge_claude(content: &str) -> Result<Option<String>, String> {
+    let mut doc: Value = serde_json::from_str(content)
+        .map_err(|error| format!("settings.json is not valid JSON: {error}"))?;
+    let Some(hooks) = doc.get_mut("hooks").and_then(Value::as_object_mut) else {
+        return Ok(None);
     };
-    match run_oxide_shell(cx, claude_check_args(&shell), &mut |_| {}) {
-        Ok((code, lines)) => claude_hook_check_outcome(code, &lines),
-        Err(error) => crate::domain::plan::StepCheck::Missing(error),
-    }
-}
-
-/// Read-only status probe for shell verification.
-pub fn check_verify(cx: &Context<'_>) -> crate::domain::plan::StepCheck {
-    let shell = match bash_arg(cx) {
-        Ok(shell) => shell,
-        Err(error) => return crate::domain::plan::StepCheck::Missing(error),
+    let Some(groups) = hooks.get_mut("PreToolUse").and_then(Value::as_array_mut) else {
+        return Ok(None);
     };
-    let args = verify_check_args(&shell, &logs_arg(cx));
-    match run_oxide_shell_with_env(cx, args, verify_check_env(), &mut |_| {}) {
-        Ok((code, lines)) => check_outcome(code, &lines),
-        Err(error) => crate::domain::plan::StepCheck::Missing(error),
+    let mut changed = false;
+    let mut kept = Vec::new();
+    for mut group in std::mem::take(groups) {
+        let mut emptied = false;
+        if let Some(entries) = group.get_mut("hooks").and_then(Value::as_array_mut) {
+            let before = entries.len();
+            entries.retain(|entry| entry.get("command").and_then(Value::as_str) != Some(HOOK));
+            if entries.len() != before {
+                changed = true;
+                emptied = entries.is_empty();
+            }
+        }
+        if !emptied {
+            kept.push(group);
+        }
     }
-}
-
-fn verify_check_env() -> Vec<(String, String)> {
-    vec![("SILL_TRACE".to_owned(), String::new())]
-}
-
-fn run_check(cx: &Context<'_>, args: Vec<String>) -> crate::domain::plan::StepCheck {
-    match run_oxide_shell(cx, args, &mut |_| {}) {
-        Ok((code, lines)) => check_outcome(code, &lines),
-        Err(error) => crate::domain::plan::StepCheck::Missing(error),
+    *groups = kept;
+    if !changed {
+        return Ok(None);
     }
+    if groups.is_empty() {
+        hooks.remove("PreToolUse");
+    }
+    if hooks.is_empty()
+        && let Some(object) = doc.as_object_mut()
+    {
+        object.remove("hooks");
+    }
+    let mut rendered = serde_json::to_string_pretty(&doc).map_err(text)?;
+    rendered.push('\n');
+    Ok(Some(rendered))
 }
 
-#[cfg(test)]
-mod tests {
-    use crate::domain::plan::StepCheck;
-
-    use super::{
-        check_outcome, claude_check_args, codex_check_args, codex_check_outcome, verify_check_args,
-        verify_check_env,
+/// Removes `[windows] shell_path` from a Codex document when it names an Oxide-owned shell.
+///
+/// # Errors
+/// Returns a message when the document is not TOML.
+pub fn unmerge_codex(layout: &Layout, content: &str) -> Result<Option<String>, String> {
+    let mut doc = content
+        .parse::<DocumentMut>()
+        .map_err(|error| format!("config.toml is not valid TOML: {error}"))?;
+    let Some(windows) = doc.get_mut("windows").and_then(Item::as_table_like_mut) else {
+        return Ok(None);
     };
-
-    #[test]
-    fn codex_status_check_is_a_dry_run() {
-        let args = codex_check_args("bash.exe", "home/.codex", "home/.oxide/logs");
-        assert!(args.iter().any(|arg| arg == "--dry-run"));
-        assert!(args.iter().any(|arg| arg == "--no-log"));
+    let owned = windows
+        .get("shell_path")
+        .and_then(Item::as_str)
+        .is_some_and(|path| layout.owns(path));
+    if !owned {
+        return Ok(None);
     }
-
-    #[test]
-    fn claude_status_check_is_a_dry_run_without_logging() {
-        let args = claude_check_args("bash.exe");
-        assert!(args.iter().any(|arg| arg == "--dry-run"));
-        assert!(args.iter().any(|arg| arg == "--no-log"));
+    windows.remove("shell_path");
+    let now_empty = windows.is_empty();
+    if now_empty {
+        doc.remove("windows");
     }
-
-    #[test]
-    fn status_check_reports_success_or_missing() {
-        assert_eq!(check_outcome(0, &[]), StepCheck::Satisfied);
-        assert_eq!(
-            check_outcome(1, &["validation failed".to_owned()]),
-            StepCheck::Missing("oxide-shell exited with code 1: validation failed".to_owned())
-        );
-    }
-
-    #[test]
-    fn codex_status_requires_configuration_to_be_unchanged() {
-        assert_eq!(
-            codex_check_outcome(
-                0,
-                &[
-                    r#"{"changed":false}"#.to_owned(),
-                    "warning: Codex version differs from patch base".to_owned(),
-                ]
-            ),
-            StepCheck::Satisfied
-        );
-        assert_eq!(
-            codex_check_outcome(0, &[r#"{"changed":true}"#.to_owned()]),
-            StepCheck::Missing("Codex shell configuration is missing or stale".to_owned())
-        );
-    }
-
-    #[test]
-    fn verify_status_disables_logging_and_inherited_trace() {
-        let args = verify_check_args("bash.exe", "home/.oxide/logs");
-        assert!(args.iter().any(|arg| arg == "--no-log"));
-        assert_eq!(
-            verify_check_env(),
-            [("SILL_TRACE".to_owned(), String::new())]
-        );
-    }
+    Ok(Some(doc.to_string()))
 }

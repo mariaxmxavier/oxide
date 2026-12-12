@@ -2,11 +2,8 @@
 
 use std::path::{Path, PathBuf};
 
-/// rtk installer helper, built from the repository root and installed in `~/.oxide/bin`.
-pub const OXIDE_RTK: &str = "oxide-rtk.exe";
-
-/// rtk binary, installed in `~/.oxide/bin` by `oxide-rtk install`.
-pub const RTK: &str = "rtk.exe";
+/// Name of the Oxide shell helper, both in a release and in the stable hook directory.
+pub const OXIDE_SHELL: &str = "oxide-shell.exe";
 
 /// Resolved base directories for one run.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -18,34 +15,52 @@ pub struct Layout {
 }
 
 impl Layout {
-    /// `<home>/.oxide`.
+    /// `<home>/.oxide`. Every path Oxide owns lives beneath it, except the backups.
     #[must_use]
     pub fn oxide_dir(&self) -> PathBuf {
         self.home.join(".oxide")
     }
 
-    /// `<home>/.oxide/bin`.
+    /// `<home>/.oxide/bin`: the stable directory that holds the hook helper.
     #[must_use]
     pub fn bin_dir(&self) -> PathBuf {
         self.oxide_dir().join("bin")
     }
 
-    /// `<home>/.oxide/bin/oxide-rtk.exe`, the rtk installer helper.
+    /// `<home>/.oxide/bin/oxide-shell.exe`, the path named by the Claude `PreToolUse` hook.
     #[must_use]
-    pub fn oxide_rtk(&self) -> PathBuf {
-        self.bin_dir().join(OXIDE_RTK)
+    pub fn hook_helper(&self) -> PathBuf {
+        self.bin_dir().join(OXIDE_SHELL)
     }
 
-    /// `<home>/.oxide/bin/rtk.exe`, installed by `oxide-rtk install`.
+    /// `<home>/.oxide/releases`: immutable runtime releases, one directory per release id.
     #[must_use]
-    pub fn rtk_exe(&self) -> PathBuf {
-        self.bin_dir().join(RTK)
+    pub fn releases_dir(&self) -> PathBuf {
+        self.oxide_dir().join("releases")
     }
 
-    /// `target/release/<name>` under a repository root, where `cargo build --release` writes.
+    /// `<home>/.oxide/releases/<id>`.
     #[must_use]
-    pub fn built_exe(root: &Path, name: &str) -> PathBuf {
-        root.join("target").join("release").join(name)
+    pub fn release_dir(&self, id: &str) -> PathBuf {
+        self.releases_dir().join(id)
+    }
+
+    /// `<home>/.oxide/install.json`: the record of the active release and prior environment.
+    #[must_use]
+    pub fn install_record(&self) -> PathBuf {
+        self.oxide_dir().join("install.json")
+    }
+
+    /// `<home>/.oxide/install-transaction.json`: the journal of an in-flight install.
+    #[must_use]
+    pub fn journal(&self) -> PathBuf {
+        self.oxide_dir().join("install-transaction.json")
+    }
+
+    /// `<home>/.oxide/install.lock`: the lock that serialises mutating operations.
+    #[must_use]
+    pub fn lock_file(&self) -> PathBuf {
+        self.oxide_dir().join("install.lock")
     }
 
     /// `<home>/.oxide/logs`.
@@ -54,42 +69,24 @@ impl Layout {
         self.oxide_dir().join("logs")
     }
 
-    /// `<lad>/Oxide/sill/<version>`.
-    #[must_use]
-    pub fn sill_version_dir(&self, version: &str) -> PathBuf {
-        self.local_app_data.join("Oxide").join("sill").join(version)
-    }
-
-    /// `<lad>/Oxide/src/sill`, the default fork checkout.
-    #[must_use]
-    pub fn default_source_dir(&self) -> PathBuf {
-        self.local_app_data.join("Oxide").join("src").join("sill")
-    }
-
-    /// `<lad>/Oxide/backups`.
+    /// `<lad>/Oxide/backups`: timestamped copies of files replaced by an install.
     #[must_use]
     pub fn backups_dir(&self) -> PathBuf {
         self.local_app_data.join("Oxide").join("backups")
     }
 
-    /// `<local-app-data>/Oxide/pins.json`, the pin snapshot used by uninstall.
+    /// `<lad>/Oxide`: the legacy Sill tree and source checkout were created under it.
     #[must_use]
-    pub fn pins_file(&self) -> PathBuf {
-        self.local_app_data.join("Oxide").join("pins.json")
+    pub fn legacy_root(&self) -> PathBuf {
+        self.local_app_data.join("Oxide")
     }
 
-    /// Installed `bash.exe` under a Sill version directory and `shell_dir`.
-    #[must_use]
-    pub fn sill_bash(version_dir: &Path, shell_dir: &str) -> PathBuf {
-        version_dir.join(shell_dir).join("bash.exe")
-    }
-
-    /// `<logs>/shell/sill/invocations.jsonl`, the `SILL_TRACE` target.
+    /// `<logs>/shell/oxide/invocations.jsonl`, the `OXIDE_TRACE_PATH` target.
     #[must_use]
     pub fn trace_file(&self) -> PathBuf {
         self.logs_dir()
             .join("shell")
-            .join("sill")
+            .join("oxide")
             .join("invocations.jsonl")
     }
 
@@ -116,7 +113,7 @@ impl Layout {
         for name in ["invocations", "processes", "execution", "errors"] {
             files.push(
                 logs.join("shell")
-                    .join("sill")
+                    .join("oxide")
                     .join(format!("{name}.jsonl")),
             );
         }
@@ -130,5 +127,67 @@ impl Layout {
     #[must_use]
     pub fn installation_log(&self) -> PathBuf {
         self.logs_dir().join("oxide").join("installation.jsonl")
+    }
+
+    /// The Sill trees earlier releases created under `<lad>/Oxide`.
+    #[must_use]
+    pub fn legacy_trees(&self) -> [PathBuf; 2] {
+        let root = self.legacy_root();
+        [root.join("sill"), root.join("src").join("sill")]
+    }
+
+    /// True when `text` (a path, or a PATH entry) names something Oxide owns: under
+    /// `<home>/.oxide` or under a legacy Sill tree. A value naming a legacy tree must never be
+    /// saved as the user's prior value, because migration deletes the tree.
+    ///
+    /// Comparison ignores case, slash direction and trailing separators, because Windows
+    /// accepts all of them for the same location.
+    #[must_use]
+    pub fn owns(&self, text: &str) -> bool {
+        is_within(text, &self.oxide_dir())
+            || self.legacy_trees().iter().any(|tree| is_within(text, tree))
+    }
+}
+
+/// True when `text` names `root` or something below it, ignoring case, slash direction and
+/// trailing separators.
+#[must_use]
+pub fn is_within(text: &str, root: &Path) -> bool {
+    let root = normalize(&root.display().to_string());
+    let candidate = normalize(text);
+    candidate == root || candidate.starts_with(&format!("{root}\\"))
+}
+
+/// Lowercase, backslash-separated form without trailing separators.
+fn normalize(text: &str) -> String {
+    text.trim()
+        .replace('/', "\\")
+        .trim_end_matches('\\')
+        .to_ascii_lowercase()
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::PathBuf;
+
+    use super::Layout;
+
+    fn layout() -> Layout {
+        Layout {
+            home: PathBuf::from(r"C:\Users\tester"),
+            local_app_data: PathBuf::from(r"C:\Users\tester\AppData\Local"),
+        }
+    }
+
+    #[test]
+    fn owns_paths_below_the_oxide_directory_only() {
+        let layout = layout();
+        assert!(layout.owns(r"C:\Users\tester\.oxide\releases\oxide-1\bin\bash.exe"));
+        assert!(layout.owns(r"c:/users/TESTER/.oxide/bin/"));
+        assert!(!layout.owns(r"C:\Users\tester\.oxide-other\bin"));
+        assert!(!layout.owns(r"C:\Program Files\Git\bin\bash.exe"));
+        assert!(!layout.owns(""));
+        assert!(layout.owns(r"C:\Users\tester\AppData\Local\Oxide\sill\0.6.4\sill\bash.exe"));
+        assert!(!layout.owns(r"C:\Users\tester\AppData\Local\Oxide\backups"));
     }
 }

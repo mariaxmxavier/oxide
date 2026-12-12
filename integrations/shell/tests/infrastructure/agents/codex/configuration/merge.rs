@@ -45,8 +45,7 @@ fn is_idempotent() {
 fn rejects_windows_that_is_not_a_table() {
     let error = merge_shell_path("windows = 1\n", SHELL)
         .err()
-        .map(|error| error.to_string())
-        .unwrap_or_default();
+        .map_or_default(|error| error.to_string());
     assert!(error.contains("not a table"), "{error}");
 }
 

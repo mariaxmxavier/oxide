@@ -10,7 +10,7 @@ pub struct LogRecord {
     /// Log file to append to: `<logs>/oxide/installation.jsonl` for install steps.
     /// Carried per record because the log location depends on `--home`.
     pub path: PathBuf,
-    /// Step identifier, for example `sill-download`.
+    /// Install step identifier, for example `oxide-binaries`.
     pub command: &'static str,
     /// `ok`, `skipped`, `warn`, `failed` or `planned`.
     pub outcome: &'static str,

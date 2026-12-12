@@ -9,6 +9,36 @@ use crate::application::ports::discovery::DiscoveryError;
 use crate::domain::commands::Agent;
 use crate::domain::environment::{EnvironmentVariable, ShellPath};
 
+/// Result of checking whether an agent has a configuration change to apply.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ConfigurationStatus {
+    /// The agent supports the setting and the plan changes it.
+    Configured,
+    /// The agent already has the requested configuration.
+    Unchanged,
+    /// The agent executable was not found.
+    AgentAbsent,
+    /// The installed agent does not support the setting.
+    Unsupported,
+}
+
+impl ConfigurationStatus {
+    /// Value reported in the configuration command's JSON output.
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::Configured => "configured",
+            Self::Unchanged => "unchanged",
+            Self::AgentAbsent => "agent-absent",
+            Self::Unsupported => "unsupported",
+        }
+    }
+
+    /// Whether applying the plan would change anything.
+    pub const fn changed(self) -> bool {
+        matches!(self, Self::Configured)
+    }
+}
+
 /// What a configurator intends to change. Produced without side effects.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ConfigurationPlan {
@@ -16,14 +46,31 @@ pub struct ConfigurationPlan {
     pub agent: Agent,
     /// File that would be written, if any.
     pub target: Option<PathBuf>,
-    /// Whether applying the plan would change anything.
-    pub changed: bool,
+    /// Configuration or compatibility result.
+    pub status: ConfigurationStatus,
+    /// Existing file content when the command can report a diff.
+    pub previous_content: Option<String>,
     /// Complete new file content, if the agent uses a file.
     pub content: Option<String>,
     /// Environment values the user must set for the agent.
     pub env: Vec<EnvironmentVariable>,
     /// One-line human description.
     pub summary: String,
+}
+
+impl ConfigurationPlan {
+    /// Reports a compatibility skip without a file or environment change.
+    pub fn skipped(agent: Agent, status: ConfigurationStatus, summary: &str) -> Self {
+        Self {
+            agent,
+            target: None,
+            status,
+            previous_content: None,
+            content: None,
+            env: Vec::new(),
+            summary: summary.to_owned(),
+        }
+    }
 }
 
 /// Failures while planning or applying an agent configuration.
@@ -35,6 +82,14 @@ pub enum ConfigurationError {
     /// The shell could not be probed.
     #[error(transparent)]
     Discovery(#[from] DiscoveryError),
+    /// An installed agent could not be probed for compatibility.
+    #[error("{agent} configuration probe failed: {reason}")]
+    AgentProbe {
+        /// Agent being probed.
+        agent: &'static str,
+        /// Why the probe could not confirm support.
+        reason: String,
+    },
     /// A file could not be read, copied, or written.
     #[error("{path}: {reason}")]
     Io {
@@ -61,11 +116,6 @@ pub trait AgentConfigurator {
     /// an I/O / TOML error when the existing configuration is unreadable.
     fn plan(&self, shell: &ShellPath, home: &Path)
     -> Result<ConfigurationPlan, ConfigurationError>;
-
-    /// Returns non-blocking compatibility warnings relevant to this agent.
-    fn warnings(&self) -> Vec<String> {
-        Vec::new()
-    }
 
     /// Writes `plan`, returning the backup path when an existing file was preserved.
     ///

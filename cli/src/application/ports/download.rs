@@ -1,4 +1,4 @@
-//! Ports for downloading, hashing and extracting archives.
+//! Port for hashing installed executables during the repair check.
 
 use std::path::Path;
 
@@ -14,35 +14,11 @@ pub struct ToolError {
     pub reason: String,
 }
 
-/// Downloads files and computes SHA-256.
+/// Computes SHA-256 for a file.
 pub trait Downloader {
-    /// Downloads `url` to `dest` over HTTPS only. Progress is not streamed.
-    ///
-    /// # Errors
-    /// Returns [`ToolError`] when the transfer fails.
-    fn download(
-        &self,
-        url: &str,
-        dest: &Path,
-        on_line: &mut dyn FnMut(&str),
-    ) -> Result<(), ToolError>;
     /// Returns the lowercase hex SHA-256 of `path`.
     ///
     /// # Errors
     /// Returns [`ToolError`] when hashing fails.
     fn sha256(&self, path: &Path) -> Result<String, ToolError>;
-}
-
-/// Extracts archives.
-pub trait Archive {
-    /// Extracts `archive` into `dest`, creating it if needed.
-    ///
-    /// # Errors
-    /// Returns [`ToolError`] when extraction fails.
-    fn extract(
-        &self,
-        archive: &Path,
-        dest: &Path,
-        on_line: &mut dyn FnMut(&str),
-    ) -> Result<(), ToolError>;
 }

@@ -1,14 +1,16 @@
 use super::super::ShellPathSupport;
 use super::super::classify_capability_output;
 use super::super::{CodexCapabilityProbe, CodexConfigurator};
-use super::fixtures::{FixedClock, MemoryFiles};
-use crate::application::ports::configuration::AgentConfigurator;
+use super::fixtures::FixedClock;
+use crate::application::ports::configuration::{ConfigurationError, ConfigurationStatus};
+use crate::application::services::configuration::ConfigurationService;
+use crate::domain::commands::DryRun;
 
 struct FixedSupport(ShellPathSupport);
 
 impl CodexCapabilityProbe for FixedSupport {
-    fn shell_path_support(&self) -> ShellPathSupport {
-        self.0
+    fn shell_path_support(&self) -> Result<ShellPathSupport, ConfigurationError> {
+        Ok(self.0)
     }
 }
 
@@ -20,7 +22,7 @@ fn shell_path_validation_error_confirms_capability() {
             b"",
             b"windows.shell_path does not name an existing file: `C:\\missing\\bash.exe`"
         ),
-        ShellPathSupport::Supported
+        Some(ShellPathSupport::Supported)
     );
 }
 
@@ -28,7 +30,7 @@ fn shell_path_validation_error_confirms_capability() {
 fn unknown_shell_path_field_confirms_capability_is_unsupported() {
     assert_eq!(
         classify_capability_output(1, b"", b"unknown field `shell_path`, expected `sandbox`"),
-        ShellPathSupport::Unsupported
+        Some(ShellPathSupport::Unsupported)
     );
 }
 
@@ -36,7 +38,7 @@ fn unknown_shell_path_field_confirms_capability_is_unsupported() {
 fn unrelated_failure_is_inconclusive() {
     assert_eq!(
         classify_capability_output(1, b"", b"authentication required"),
-        ShellPathSupport::Inconclusive
+        None
     );
 }
 
@@ -44,27 +46,35 @@ fn unrelated_failure_is_inconclusive() {
 fn successful_config_load_with_invalid_shell_is_unsupported() {
     assert_eq!(
         classify_capability_output(0, b"generated prompt", b""),
-        ShellPathSupport::Unsupported
+        Some(ShellPathSupport::Unsupported)
     );
 }
 
 #[test]
-fn only_unsupported_or_inconclusive_capability_probes_warn() {
-    let files = MemoryFiles::default();
-    let clock = FixedClock;
-    let supported = FixedSupport(ShellPathSupport::Supported);
-    let unsupported = FixedSupport(ShellPathSupport::Unsupported);
-    let inconclusive = FixedSupport(ShellPathSupport::Inconclusive);
-    assert_eq!(
-        CodexConfigurator::with_capability(&files, &clock, &supported).warnings(),
-        Vec::<String>::new()
-    );
-    assert!(
-        CodexConfigurator::with_capability(&files, &clock, &unsupported).warnings()[0]
-            .contains("does not support")
-    );
-    assert!(
-        CodexConfigurator::with_capability(&files, &clock, &inconclusive).warnings()[0]
-            .contains("could not confirm")
-    );
+fn unsupported_or_unavailable_codex_is_left_untouched() {
+    let (files, shell, home) = super::fixtures::fixture();
+    files
+        .files
+        .borrow_mut()
+        .insert(home.join("config.toml"), "not valid TOML".to_owned());
+    let before = files.files.borrow().clone();
+    for (support, expected_status) in [
+        (
+            ShellPathSupport::Unsupported,
+            ConfigurationStatus::Unsupported,
+        ),
+        (
+            ShellPathSupport::Unavailable,
+            ConfigurationStatus::AgentAbsent,
+        ),
+    ] {
+        let capability = FixedSupport(support);
+        let configurator = CodexConfigurator::with_capability(&files, &FixedClock, &capability);
+        let outcome = ConfigurationService::new(&configurator)
+            .run(&shell, &home, DryRun::new(false))
+            .unwrap_or_else(|error| unreachable!("{error}"));
+        assert_eq!(outcome.plan.status, expected_status);
+        assert!(outcome.backup.is_none());
+        assert_eq!(*files.files.borrow(), before);
+    }
 }

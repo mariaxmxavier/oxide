@@ -18,8 +18,6 @@ pub struct Options {
     pub home: Option<PathBuf>,
     /// Base for `Oxide/` install and backups, from `--local-app-data`.
     pub local_app_data: Option<PathBuf>,
-    /// Existing Sill fork checkout, from `--source`.
-    pub source: Option<PathBuf>,
 }
 
 impl Options {

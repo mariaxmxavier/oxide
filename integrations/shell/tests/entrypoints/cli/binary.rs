@@ -1,9 +1,9 @@
 //! End-to-end tests of the `oxide-shell` command-line contract (spec 3.3)
-//! that need no real Sill shell.
+//! that need no real Brush shell.
 //!
 //! Every run gets a fresh sandbox under `CARGO_TARGET_TMPDIR` and points
 //! `USERPROFILE`, `HOME`, `LOCALAPPDATA`, `TEMP` and `TMP` into it, with
-//! `CODEX_HOME` and `SILL_TRACE` removed, so no test can reach the real
+//! `CODEX_HOME` and `OXIDE_TRACE_PATH` removed, so no test can reach the real
 //! `~/.codex`, `~/.claude` or `~/.oxide`.
 
 use std::fs;
@@ -11,6 +11,9 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use serde_json::Value;
+
+#[path = "../../support/agent_cli.rs"]
+mod agent_cli;
 
 /// Result of one `oxide-shell` run.
 struct Run {
@@ -32,7 +35,7 @@ impl Sandbox {
         if root.exists() {
             fs::remove_dir_all(&root).unwrap_or_else(|error| unreachable!("{error}"));
         }
-        for directory in ["home", "localappdata", "tmp"] {
+        for directory in ["bin", "home", "localappdata", "tmp"] {
             fs::create_dir_all(root.join(directory))
                 .unwrap_or_else(|error| unreachable!("{error}"));
         }
@@ -57,11 +60,12 @@ impl Sandbox {
         command
             .env("USERPROFILE", self.path("home"))
             .env("HOME", self.path("home"))
+            .env("PATH", self.path("bin"))
             .env("LOCALAPPDATA", self.path("localappdata"))
             .env("TEMP", self.path("tmp"))
             .env("TMP", self.path("tmp"))
             .env_remove("CODEX_HOME")
-            .env_remove("SILL_TRACE");
+            .env_remove("OXIDE_TRACE_PATH");
         command
     }
 
@@ -96,29 +100,6 @@ fn log_records(log_dir: &Path, stream: &str) -> Vec<Value> {
 
 fn text(path: &Path) -> String {
     path.display().to_string()
-}
-
-/// Version pinned in `dependencies/sill/dependency.toml` (`[release] version`).
-fn pinned_sill_version() -> String {
-    pinned_sill_release("version")
-}
-
-/// A `[release]` value from `dependencies/sill/dependency.toml`.
-fn pinned_sill_release(key: &str) -> String {
-    let manifest = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("..")
-        .join("..")
-        .join("dependencies")
-        .join("sill")
-        .join("dependency.toml");
-    let content = fs::read_to_string(&manifest).unwrap_or_else(|error| unreachable!("{error}"));
-    let document: toml_edit::DocumentMut = content
-        .parse()
-        .unwrap_or_else(|error| unreachable!("{error}"));
-    document["release"][key]
-        .as_str()
-        .unwrap_or_default()
-        .to_owned()
 }
 
 #[test]
@@ -157,33 +138,24 @@ fn usage_errors_exit_two_with_one_json_object() {
 }
 
 #[test]
-fn discover_without_install_fails_and_names_the_pinned_version() {
+fn discover_without_install_names_the_expected_brush_version_and_path() {
     let sandbox = Sandbox::new("discover-missing");
     let logs = sandbox.path("logs");
     let run = sandbox.run(&["discover", "--log-dir", &text(&logs)]);
-    let version = pinned_sill_version();
-    assert_eq!(version, "0.6.4");
+    let version = "0.5.0";
     assert_eq!(run.code, Some(1));
     assert_eq!(run.json["ok"], false);
     let error = run.json["error"].as_str().unwrap_or_default();
     assert!(
-        error.contains(&format!("Sill {version} bash.exe not found")),
+        error.contains(&format!("Oxide Bash runtime {version} not found")),
         "{error}"
     );
     let version_dir = sandbox
-        .path("localappdata")
-        .join("Oxide")
-        .join("sill")
-        .join(&version);
-    // Installer layout first (`<version>/<shell_dir>/bash.exe`), then `<version>/bash.exe`.
-    let installer_location = version_dir
-        .join(pinned_sill_release("shell_dir"))
+        .path("home")
+        .join(".oxide")
+        .join("bin")
         .join("bash.exe");
-    assert!(error.contains(&text(&installer_location)), "{error}");
-    assert!(
-        error.contains(&text(&version_dir.join("bash.exe"))),
-        "{error}"
-    );
+    assert!(error.contains(&text(&version_dir)), "{error}");
     let records = log_records(&logs, "installation.jsonl");
     assert_eq!(records.len(), 1);
     assert_eq!(records[0]["component"], "oxide-shell");
@@ -193,20 +165,12 @@ fn discover_without_install_fails_and_names_the_pinned_version() {
 }
 
 #[test]
-fn discover_finds_bash_in_the_installer_shell_dir_layout() {
-    // Install-Oxide.ps1 puts the fork bash.exe in <version>\<shell_dir>\bash.exe.
-    let sandbox = Sandbox::new("discover-installer-layout");
-    let shell_dir = pinned_sill_release("shell_dir");
-    assert_eq!(
-        shell_dir, "sill",
-        "keep PINNED_SILL_SHELL_DIR in main.rs in sync"
-    );
+fn discover_probes_bash_in_the_oxide_bin_layout() {
+    let sandbox = Sandbox::new("discover-oxide-bin-layout");
     let installed = sandbox
-        .path("localappdata")
-        .join("Oxide")
-        .join("sill")
-        .join(pinned_sill_version())
-        .join(&shell_dir)
+        .path("home")
+        .join(".oxide")
+        .join("bin")
         .join("bash.exe");
     fs::create_dir_all(installed.parent().unwrap_or_else(|| unreachable!()))
         .unwrap_or_else(|error| unreachable!("{error}"));
@@ -281,6 +245,12 @@ fn rotation_failure_still_appends_to_writable_active_log() {
 #[test]
 fn codex_home_defaults_to_codex_home_variable_then_profile() {
     let sandbox = Sandbox::new("codex-home-default");
+    agent_cli::stub_agent(
+        &sandbox.path("bin"),
+        "codex",
+        "windows.shell_path does not name an existing file",
+        1,
+    );
     let shell = sandbox.stub_shell();
     let logs = sandbox.path("logs");
     let args = [
@@ -310,8 +280,9 @@ fn codex_home_defaults_to_codex_home_variable_then_profile() {
 }
 
 #[test]
-fn configure_claude_rejects_missing_relative_and_non_sill_shells() {
+fn configure_claude_rejects_missing_relative_and_non_brush_shells() {
     let sandbox = Sandbox::new("claude-invalid");
+    agent_cli::stub_agent(&sandbox.path("bin"), "claude", "2.1.346 (Claude Code)", 0);
     let logs = sandbox.path("logs");
     let missing = sandbox.path("absent").join("bash.exe");
     let stub = sandbox.stub_shell();
@@ -343,6 +314,105 @@ fn configure_claude_rejects_missing_relative_and_non_sill_shells() {
             .iter()
             .all(|record| record["command"] == "configure claude" && record["outcome"] != "ok")
     );
+}
+
+#[test]
+fn configure_with_an_absent_agent_preserves_settings_and_creates_no_backup() {
+    for (agent, settings) in [("codex", "config.toml"), ("claude", "settings.json")] {
+        let sandbox = Sandbox::new(&format!("{agent}-absent"));
+        let shell = sandbox.stub_shell();
+        let agent_home = sandbox.path("home").join(format!(".{agent}"));
+        fs::create_dir_all(&agent_home).unwrap_or_else(|error| unreachable!("{error}"));
+        let config = agent_home.join(settings);
+        let original = b"invalid settings that should never be parsed\r\n";
+        fs::write(&config, original).unwrap_or_else(|error| unreachable!("{error}"));
+
+        let run = sandbox.run(&["configure", agent, "--shell", &text(&shell), "--no-log"]);
+
+        assert_eq!(run.code, Some(0), "{}", run.json);
+        assert_eq!(run.json["status"], "agent-absent");
+        assert_eq!(run.json["applied"], false);
+        assert_eq!(run.json["backup"], Value::Null);
+        assert_eq!(fs::read(&config).unwrap_or_default(), original);
+        assert_eq!(directory_entries(&agent_home), [config]);
+    }
+}
+
+#[test]
+fn configure_claude_probe_failures_are_errors_that_leave_settings_intact() {
+    for (name, message, exit_code, expected) in [
+        (
+            "claude-start-failed",
+            "failed to start",
+            1,
+            "configuration probe failed",
+        ),
+        (
+            "claude-other-tool",
+            "some other tool 1.0",
+            0,
+            "unexpected --version result",
+        ),
+    ] {
+        let sandbox = Sandbox::new(name);
+        agent_cli::stub_agent(&sandbox.path("bin"), "claude", message, exit_code);
+        let shell = sandbox.stub_shell();
+        let agent_home = sandbox.path("home").join(".claude");
+        fs::create_dir_all(&agent_home).unwrap_or_else(|error| unreachable!("{error}"));
+        let settings = agent_home.join("settings.json");
+        let original = b"{\"model\": \"kept\"}\r\n";
+        fs::write(&settings, original).unwrap_or_else(|error| unreachable!("{error}"));
+
+        let run = sandbox.run(&["configure", "claude", "--shell", &text(&shell), "--no-log"]);
+
+        assert_eq!(run.code, Some(1), "{name}: {}", run.json);
+        assert_eq!(run.json["ok"], false, "{name}");
+        assert!(
+            run.json["error"]
+                .as_str()
+                .unwrap_or_default()
+                .contains(expected),
+            "{name}: {}",
+            run.json
+        );
+        assert!(run.json.get("status").is_none(), "{name}: {}", run.json);
+        assert_eq!(fs::read(&settings).unwrap_or_default(), original, "{name}");
+        assert_eq!(directory_entries(&agent_home), [settings], "{name}");
+    }
+}
+
+#[test]
+fn configure_codex_with_unsupported_shell_selection_is_a_successful_skip() {
+    let sandbox = Sandbox::new("codex-unsupported");
+    agent_cli::stub_agent(
+        &sandbox.path("bin"),
+        "codex",
+        "unknown field `shell_path`",
+        1,
+    );
+    let shell = sandbox.stub_shell();
+    let agent_home = sandbox.path("home").join(".codex");
+    fs::create_dir_all(&agent_home).unwrap_or_else(|error| unreachable!("{error}"));
+    let config = agent_home.join("config.toml");
+    let original = b"# Keep this setting\r\nmodel = 'test'\r\n";
+    fs::write(&config, original).unwrap_or_else(|error| unreachable!("{error}"));
+
+    let run = sandbox.run(&["configure", "codex", "--shell", &text(&shell), "--no-log"]);
+
+    assert_eq!(run.code, Some(0), "{}", run.json);
+    assert_eq!(run.json["status"], "unsupported");
+    assert_eq!(run.json["applied"], false);
+    assert_eq!(run.json["backup"], Value::Null);
+    assert!(run.stderr.contains("does not support [windows] shell_path"));
+    assert_eq!(fs::read(&config).unwrap_or_default(), original);
+    assert_eq!(directory_entries(&agent_home), [config]);
+}
+
+fn directory_entries(directory: &Path) -> Vec<PathBuf> {
+    fs::read_dir(directory)
+        .unwrap_or_else(|error| unreachable!("{error}"))
+        .map(|entry| entry.unwrap_or_else(|error| unreachable!("{error}")).path())
+        .collect()
 }
 
 #[test]

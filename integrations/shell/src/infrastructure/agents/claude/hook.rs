@@ -15,7 +15,7 @@ const MAX_INPUT_BYTES: u64 = 1 << 20;
 /// Returns the JSON response for one hook payload, or `None` for no output.
 ///
 /// Only `Bash` calls with a non-empty `agent_id` are rewritten. The rewritten
-/// command exports `SILL_AGENT_PATH` as the inherited chain plus `agent_id`.
+/// command exports `OXIDE_AGENT_PATH` as the inherited chain plus `agent_id`.
 #[must_use]
 pub fn respond(input: impl Read, inherited: Option<&str>) -> Option<String> {
     let mut text = String::new();

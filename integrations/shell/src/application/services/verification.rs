@@ -8,8 +8,8 @@ use crate::domain::checks::{Check, Expectation, StdoutMatch};
 use crate::domain::environment::ShellPath;
 use crate::domain::execution::input::ExecutionRequest;
 
-/// Environment variable that names the Sill trace file.
-const TRACE_VARIABLE: &str = "SILL_TRACE";
+/// Environment variable that names the Oxide trace file.
+const TRACE_VARIABLE: &str = "OXIDE_TRACE_PATH";
 
 /// Result status of one check.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -18,7 +18,7 @@ pub enum CheckStatus {
     Passed,
     /// The check failed or could not run.
     Failed,
-    /// The check did not apply in this environment (for example, no `SILL_TRACE`).
+    /// The check did not apply in this environment (for example, no trace path).
     Skipped,
 }
 
@@ -130,10 +130,11 @@ impl<'a> VerificationService<'a> {
     }
 
     /// Confirms that a probe run appends a start and an exit record with the
-    /// same pid to the `SILL_TRACE` file.
+    /// probe's own process id to the Oxide trace file.
     ///
-    /// The start record is recognised by the probe marker in its `argv`, so
-    /// records written concurrently by other shells do not affect the result.
+    /// The trace schema carries no command-line arguments, so the records are
+    /// matched by the pid the runner reported for the probe. Records written
+    /// concurrently by other shells have other pids and do not affect the result.
     fn trace_check(&self, shell: &ShellPath) -> CheckResult {
         let name = "trace-start-exit".to_owned();
         let Some(trace) = self
@@ -154,7 +155,7 @@ impl<'a> VerificationService<'a> {
         };
         let probe = Check {
             name: "trace-probe",
-            argv: vec!["-c".to_owned(), format!("echo {TRACE_PROBE_MARKER}")],
+            argv: vec!["-c".to_owned(), "echo oxide-trace-probe".to_owned()],
             env: Vec::new(),
             stdin: Vec::new(),
             expectation: Expectation {
@@ -162,23 +163,29 @@ impl<'a> VerificationService<'a> {
                 stdout: StdoutMatch::Any,
             },
         };
-        // Session variables would make Sill route the probe's records to the
+        // Session variables would route the probe's records to the
         // session log instead of the trace file, so the probe must not see them.
         let mut request = probe.request(&self.workdir);
         request.env_remove = TRACE_PROBE_ENV_REMOVE
             .iter()
             .map(|name| (*name).to_owned())
             .collect();
-        let (status, detail) = self.evaluate(shell, &request, &probe.expectation);
-        if status != CheckStatus::Passed {
-            return failed(name, &detail);
+        let output = match self.runner.run(shell, &request) {
+            Ok(output) => output,
+            Err(error) => return failed(name, &error.to_string()),
+        };
+        if let Some(reason) = probe.expectation.mismatch(&output) {
+            return failed(name, &reason);
         }
+        let Some(pid) = output.pid else {
+            return failed(name, "the shell did not report the probe process id");
+        };
         let after = match self.files.read(&path) {
             Ok(content) => content.unwrap_or_default(),
             Err(error) => return failed(name, &format!("cannot read trace: {error}")),
         };
         let appended = after.strip_prefix(before.as_str()).unwrap_or(&after);
-        match probe_trace_mismatch(appended) {
+        match probe_trace_mismatch(appended, pid) {
             None => CheckResult {
                 name,
                 status: CheckStatus::Passed,
@@ -189,31 +196,30 @@ impl<'a> VerificationService<'a> {
     }
 }
 
-/// Text placed in the trace probe's argv so its start record can be identified.
-const TRACE_PROBE_MARKER: &str = "oxide-trace-probe";
-
 /// Inherited session variables removed from the trace probe's environment.
 ///
-/// When any of these is present, Sill writes the probe's records to the
-/// session log rather than to the `SILL_TRACE` file.
+/// When any of these is present, Oxide writes the probe's records to the
+/// session log rather than to the flat trace file.
 const TRACE_PROBE_ENV_REMOVE: [&str; 5] = [
     "CLAUDE_CODE_SESSION_ID",
     "CODEX_SESSION_ID",
     "CODEX_THREAD_ID",
-    "SILL_PARENT_SESSION_ID",
-    "SILL_AGENT_PATH",
+    "OXIDE_PARENT_SESSION_ID",
+    "OXIDE_AGENT_PATH",
 ];
 
-/// Returns `None` when `appended` holds the probe's start record and an exit
-/// record with the same pid and `exit_code` 0, otherwise the reason.
-fn probe_trace_mismatch(appended: &str) -> Option<String> {
-    let Some(pid) = appended
+/// Returns `None` when `appended` holds a start record and an exit record for
+/// `pid` with `exit_code` 0, otherwise the reason.
+fn probe_trace_mismatch(appended: &str, pid: u32) -> Option<String> {
+    let pid = i64::from(pid);
+    let has_start = appended
         .lines()
-        .filter(|line| is_event(line, "start") && line.contains(TRACE_PROBE_MARKER))
-        .find_map(|line| integer_field(line, "pid"))
-    else {
-        return Some("no start record for the probe appended to the trace file".to_owned());
-    };
+        .any(|line| is_event(line, "start") && integer_field(line, "pid") == Some(pid));
+    if !has_start {
+        return Some(format!(
+            "no start record for probe pid {pid} appended to the trace file"
+        ));
+    }
     let exit = appended
         .lines()
         .filter(|line| is_event(line, "exit"))

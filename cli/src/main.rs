@@ -4,10 +4,7 @@
 //! in an [`application::services::install::InstallService`] and hands the arguments to
 //! `entrypoints::cli::run`. Nothing else wires adapters.
 
-mod application;
-mod domain;
-mod entrypoints;
-mod infrastructure;
+use oxide::{application, entrypoints, infrastructure};
 
 use std::process::ExitCode;
 
@@ -20,7 +17,6 @@ use infrastructure::platform::windows::filesystem::StdFileSystem;
 use infrastructure::platform::windows::process::ProcessRunner;
 use infrastructure::reporter::TerminalReporter;
 use infrastructure::state::JsonStateStore;
-use infrastructure::tools::archive::TarArchive;
 use infrastructure::tools::download::CurlDownloader;
 
 fn main() -> ExitCode {
@@ -30,7 +26,6 @@ fn main() -> ExitCode {
     let fs = StdFileSystem;
     let env = PowerShellEnvironment::new();
     let downloader = CurlDownloader::new(&runner);
-    let archive = TarArchive::new(&runner);
     let reporter = TerminalReporter::for_stdout();
     let clock = SystemClock;
     // The installation log path depends on `--home`, so each record carries its own path
@@ -44,7 +39,6 @@ fn main() -> ExitCode {
         fs: &fs,
         env: &env,
         downloader: &downloader,
-        archive: &archive,
         reporter: &reporter,
         log: &log,
         clock: &clock,

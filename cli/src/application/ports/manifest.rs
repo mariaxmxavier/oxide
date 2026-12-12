@@ -1,10 +1,8 @@
 //! Port for locating the repository and reading the dependency manifests.
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use thiserror::Error;
-
-use crate::domain::pins::Pins;
 
 /// A manifest or the repository root could not be read.
 #[derive(Debug, Error)]
@@ -19,9 +17,4 @@ pub trait ManifestSource {
     /// # Errors
     /// Returns [`ManifestError`] when no root is found.
     fn repo_root(&self) -> Result<PathBuf, ManifestError>;
-    /// Reads `dependencies/sill/dependency.toml` and `dependencies/codex/dependency.toml`.
-    ///
-    /// # Errors
-    /// Returns [`ManifestError`] on a missing file, unsupported line or missing key.
-    fn load_pins(&self, repo_root: &Path) -> Result<Pins, ManifestError>;
 }

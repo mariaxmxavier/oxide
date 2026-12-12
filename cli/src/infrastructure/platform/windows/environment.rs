@@ -135,15 +135,16 @@ fn env_error(action: &'static str, name: &str, reason: impl Into<String>) -> Env
 /// Decodes hex text into a UTF-8 string; `None` for odd length, non-hex or invalid UTF-8.
 fn decode_hex(text: &str) -> Option<String> {
     let digits = text.as_bytes();
-    if digits.len() % 2 != 0 {
+    if !digits.len().is_multiple_of(2) {
         return None;
     }
-    let bytes = digits
-        .chunks_exact(2)
-        .map(|pair| match pair {
-            [high, low] => Some((hex_digit(*high)? << 4) | hex_digit(*low)?),
-            _ => None,
-        })
+    let (pairs, remainder) = digits.as_chunks::<2>();
+    if !remainder.is_empty() {
+        return None;
+    }
+    let bytes = pairs
+        .iter()
+        .map(|[high, low]| Some((hex_digit(*high)? << 4) | hex_digit(*low)?))
         .collect::<Option<Vec<u8>>>()?;
     String::from_utf8(bytes).ok()
 }

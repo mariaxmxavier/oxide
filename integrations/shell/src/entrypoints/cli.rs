@@ -12,8 +12,8 @@ use std::path::PathBuf;
 use serde_json::{Map, Value, json};
 
 use crate::application::ports::configuration::{
-    AgentConfigurator, Clock, ConfigurationError, EnvironmentReader, FileStore, LogRecord, LogSink,
-    LogStream,
+    AgentConfigurator, Clock, ConfigurationError, ConfigurationStatus, EnvironmentReader,
+    FileStore, LogRecord, LogSink, LogStream,
 };
 use crate::application::ports::discovery::{AgentLocator, DiscoveryError, ShellLocator};
 use crate::application::services::configuration::ConfigurationService;
@@ -24,7 +24,6 @@ use crate::domain::agents::codex_review_warnings;
 use crate::domain::commands::{CommandKind, DryRun};
 use crate::domain::environment::ShellPath;
 use crate::infrastructure::agents::claude::hook as claude_hook;
-use crate::infrastructure::agents::codex::configuration::CONFIG_FILE;
 use crate::infrastructure::terminal::{Style, Terminal};
 
 /// Exit code for success.
@@ -44,6 +43,8 @@ pub const USAGE: &str = "usage:
   oxide-shell --help
 
 Each command prints one JSON object on stdout. Exit codes: 0 ok, 1 failure, 2 usage.
+Configuration reports configured, unchanged, agent-absent, or unsupported.
+In a dry run, configured describes a planned change and applied is false.
 Logs are appended to <log-dir>/oxide/{installation,configuration,runtime}.jsonl
 (default <log-dir>: ~/.oxide/logs).";
 
@@ -51,13 +52,13 @@ Logs are appended to <log-dir>/oxide/{installation,configuration,runtime}.jsonl
 pub struct Context<'a> {
     /// Process environment (home directory, `CODEX_HOME`).
     pub env: &'a dyn EnvironmentReader,
-    /// File access used to read the configuration before a change (for the diff).
+    /// File access used to check the verification shell path.
     pub files: &'a dyn FileStore,
     /// JSONL log writer.
     pub log: &'a dyn LogSink,
     /// Timestamp source for log records.
     pub clock: &'a dyn Clock,
-    /// Locates the pinned Sill install for `discover`.
+    /// Locates the pinned Brush install for `discover`.
     pub locator: &'a dyn ShellLocator,
     /// Reports installed agent versions for `discover`.
     pub agents: &'a dyn AgentLocator,
@@ -423,17 +424,6 @@ fn configure(kind: CommandKind, options: &Options, context: &Context<'_>) -> Rep
             "cannot resolve the Codex home: pass --codex-home or set USERPROFILE".to_owned(),
         );
     };
-    let warnings = if dry_run.is_enabled() {
-        Vec::new()
-    } else {
-        context.codex.warnings()
-    };
-    let previous = context
-        .files
-        .read(&home.join(CONFIG_FILE))
-        .ok()
-        .flatten()
-        .unwrap_or_default();
     let outcome = match ConfigurationService::new(context.codex).run(&shell, &home, dry_run) {
         Ok(outcome) => outcome,
         Err(error) => return Report::problem(configuration_outcome(&error), error.to_string()),
@@ -442,28 +432,45 @@ fn configure(kind: CommandKind, options: &Options, context: &Context<'_>) -> Rep
     let target = plan
         .target
         .as_ref()
-        .map(|target| target.display().to_string())
-        .unwrap_or_default();
-    let applied = plan.changed && !dry_run.is_enabled();
-    let diff = plan
-        .content
-        .as_deref()
-        .map(|content| line_diff(&previous, content))
-        .unwrap_or_default();
+        .map_or_default(|target| target.display().to_string());
+    let changed = plan.status.changed();
+    let applied = changed && !dry_run.is_enabled();
+    let diff = plan.content.as_deref().map_or_default(|content| {
+        line_diff(
+            plan.previous_content.as_deref().unwrap_or_default(),
+            content,
+        )
+    });
     let backup = outcome
         .backup
         .as_ref()
         .map(|backup| backup.display().to_string());
-    let detail = match (&backup, applied, plan.changed) {
-        (Some(backup), true, _) => format!("wrote {target}; backup {backup}"),
-        (None, true, _) => format!("wrote {target} (no previous file)"),
-        (_, false, true) => format!("dry run: would change {target}"),
-        (_, false, false) => format!("unchanged {target}"),
+    let detail = match (plan.status, applied, &backup) {
+        (ConfigurationStatus::Configured, true, Some(backup)) => {
+            format!("wrote {target}; backup {backup}")
+        }
+        (ConfigurationStatus::Configured, true, None) => {
+            format!("wrote {target} (no previous file)")
+        }
+        (ConfigurationStatus::Configured, false, _) => format!("dry run: would change {target}"),
+        (ConfigurationStatus::Unchanged, _, _) => format!("unchanged {target}"),
+        (ConfigurationStatus::AgentAbsent | ConfigurationStatus::Unsupported, _, _) => {
+            plan.summary.clone()
+        }
+    };
+    let warnings = if plan.status == ConfigurationStatus::Unsupported && !dry_run.is_enabled() {
+        vec![format!("warning: {}", plan.summary)]
+    } else {
+        Vec::new()
     };
     let mut output = Map::new();
+    output.insert(
+        "status".to_owned(),
+        Value::String(plan.status.label().to_owned()),
+    );
     output.insert("dry_run".to_owned(), Value::Bool(dry_run.is_enabled()));
     output.insert("target".to_owned(), Value::String(target));
-    output.insert("changed".to_owned(), Value::Bool(plan.changed));
+    output.insert("changed".to_owned(), Value::Bool(changed));
     output.insert("applied".to_owned(), Value::Bool(applied));
     output.insert(
         "backup".to_owned(),
@@ -496,18 +503,26 @@ fn configure_claude(shell: &ShellPath, dry_run: DryRun, context: &Context<'_>) -
         .plan
         .target
         .as_ref()
-        .map(|target| target.display().to_string())
-        .unwrap_or_default();
-    let applied = outcome.plan.changed && !dry_run.is_enabled();
+        .map_or_default(|target| target.display().to_string());
+    let plan = &outcome.plan;
+    let changed = plan.status.changed();
+    let applied = changed && !dry_run.is_enabled();
     let backup = outcome
         .backup
         .as_ref()
         .map(|backup| backup.display().to_string());
-    let detail = match (&backup, applied, outcome.plan.changed) {
-        (Some(backup), true, _) => format!("validated shell; wrote {target}; backup {backup}"),
-        (None, true, _) => format!("validated shell; wrote {target}"),
-        (_, false, true) => format!("validated shell; dry run: would change {target}"),
-        (_, false, false) => format!("validated shell; unchanged {target}"),
+    let detail = match (plan.status, applied, &backup) {
+        (ConfigurationStatus::Configured, true, Some(backup)) => {
+            format!("validated shell; wrote {target}; backup {backup}")
+        }
+        (ConfigurationStatus::Configured, true, None) => format!("validated shell; wrote {target}"),
+        (ConfigurationStatus::Configured, false, _) => {
+            format!("validated shell; dry run: would change {target}")
+        }
+        (ConfigurationStatus::Unchanged, _, _) => format!("validated shell; unchanged {target}"),
+        (ConfigurationStatus::AgentAbsent | ConfigurationStatus::Unsupported, _, _) => {
+            plan.summary.clone()
+        }
     };
     let env: Map<String, Value> = outcome
         .plan
@@ -521,10 +536,14 @@ fn configure_claude(shell: &ShellPath, dry_run: DryRun, context: &Context<'_>) -
         })
         .collect();
     let mut output = Map::new();
+    output.insert(
+        "status".to_owned(),
+        Value::String(plan.status.label().to_owned()),
+    );
     output.insert("dry_run".to_owned(), Value::Bool(dry_run.is_enabled()));
     output.insert("env".to_owned(), Value::Object(env));
     output.insert("target".to_owned(), Value::String(target));
-    output.insert("changed".to_owned(), Value::Bool(outcome.plan.changed));
+    output.insert("changed".to_owned(), Value::Bool(changed));
     output.insert("applied".to_owned(), Value::Bool(applied));
     output.insert(
         "backup".to_owned(),
@@ -543,7 +562,7 @@ const fn configuration_outcome(error: &ConfigurationError) -> Outcome {
         | ConfigurationError::Toml(_)
         | ConfigurationError::Json(_) => Outcome::Failed,
         ConfigurationError::Discovery(error) => discovery_outcome(error),
-        ConfigurationError::Io { .. } => Outcome::Error,
+        ConfigurationError::Io { .. } | ConfigurationError::AgentProbe { .. } => Outcome::Error,
     }
 }
 

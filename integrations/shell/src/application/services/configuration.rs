@@ -40,7 +40,7 @@ impl<'a> ConfigurationService<'a> {
         dry_run: DryRun,
     ) -> Result<ConfigurationOutcome, ConfigurationError> {
         let plan = self.configurator.plan(shell, home)?;
-        if dry_run.is_enabled() || !plan.changed {
+        if dry_run.is_enabled() || !plan.status.changed() {
             return Ok(ConfigurationOutcome { plan, backup: None });
         }
         let backup = self.configurator.apply(&plan)?;

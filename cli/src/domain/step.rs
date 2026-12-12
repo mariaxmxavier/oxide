@@ -1,4 +1,4 @@
-//! Ordered install and uninstall steps and their identifiers.
+//! Ordered install, uninstall and status steps and their identifiers.
 
 /// One step of `oxide install`, `oxide uninstall` or `oxide status`.
 ///
@@ -6,101 +6,79 @@
 /// [`StepId::UNINSTALL_ORDER`]. Ordering lives only in those constants.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum StepId {
-    /// Runs `dotfiles install` (with `--force` when requested) before any Oxide step.
-    Dotfiles,
-    /// Reads `dependencies/sill` and `dependencies/codex`.
-    Manifests,
-    /// Downloads the Sill release zip and verifies its SHA-256.
-    SillDownload,
-    /// Extracts the Sill zip with `tar.exe`.
-    SillExtract,
-    /// Obtains the Sill fork source at the pinned commit.
-    SillSource,
-    /// Builds the fork with `cargo build --release --locked`.
-    SillBuild,
-    /// Overlays the fork `bash.exe` as `bash.exe` and `sh.exe`.
-    SillOverlay,
-    /// Builds `oxide-shell.exe` and `oxide-rtk.exe`, copies them and `oxide.exe` into `~/.oxide/bin`.
-    OxideBinaries,
-    /// Creates `sill-bash.exe` in `~/.oxide/bin`.
-    ShimLinks,
-    /// Creates the `~/.oxide/logs` layout (ADR 0003).
+    /// Rolls back a transaction journal left behind by an interrupted run.
+    Recover,
+    /// Creates the `~/.oxide/logs` layout (ADR 0003). Never truncates a log.
     LogLayout,
-    /// Validates the shell for Claude Code with `oxide-shell configure claude`.
+    /// Builds the locked runtime, stages it as an immutable release and verifies it.
+    StageRuntime,
+    /// Writes the install record that names the candidate release as active.
+    RecordInstall,
+    /// Publishes the release's `oxide-shell.exe` to the stable hook path `~/.oxide/bin`.
+    PublishHelper,
+    /// Validates and writes Claude Code settings with `oxide-shell configure claude`.
     ConfigureClaude,
-    /// Sets user environment variables and prepends `~/.oxide/bin` to PATH.
-    UserEnv,
     /// Writes the Codex `[windows] shell_path` with `oxide-shell configure codex`.
     ConfigureCodex,
-    /// Registers the Claude `PreToolUse` hook with `oxide-shell configure claude`.
-    ClaudeHook,
-    /// Installs rtk with `oxide-rtk install` (`rtk.exe` and its agent hooks).
-    Rtk,
-    /// Runs `oxide-shell verify`.
+    /// Activates the runtime: user PATH, `OXIDE_TRACE_PATH` and `CLAUDE_CODE_GIT_BASH_PATH`.
+    UserEnv,
+    /// Runs `oxide-shell verify` against the active shell.
     Verify,
-    /// Restores rtk's agent hooks, then removes `rtk.exe` and `oxide-rtk.exe`.
-    UninstallRtk,
-    /// Restores user environment variables and removes the `~/.oxide/bin` PATH entry.
+    /// Deletes the transaction journal once every activation step has succeeded.
+    Commit,
+    /// Removes superseded Oxide-owned legacy assets and registrations.
+    RetireLegacy,
+    /// Restores the environment values Oxide owns.
     UninstallEnv,
-    /// Removes `sill-bash.exe` and `oxide-shell.exe` from `~/.oxide/bin`.
-    UninstallShims,
-    /// Removes the installed Sill version directory.
-    UninstallSill,
+    /// Removes Oxide-owned shell selection and hook registrations from agent settings.
+    UninstallAgents,
+    /// Removes the active release files, the hook helper and the install record.
+    UninstallRelease,
 }
 
 impl StepId {
     /// Install steps in execution order.
-    pub const INSTALL_ORDER: [StepId; 16] = [
-        StepId::Dotfiles,
-        StepId::Manifests,
-        StepId::SillDownload,
-        StepId::SillExtract,
-        StepId::SillSource,
-        StepId::SillBuild,
-        StepId::SillOverlay,
-        StepId::OxideBinaries,
-        StepId::ShimLinks,
+    pub const INSTALL_ORDER: [StepId; 11] = [
+        StepId::Recover,
         StepId::LogLayout,
+        StepId::StageRuntime,
+        StepId::RecordInstall,
+        StepId::PublishHelper,
         StepId::ConfigureClaude,
-        StepId::UserEnv,
         StepId::ConfigureCodex,
-        StepId::ClaudeHook,
-        StepId::Rtk,
+        StepId::UserEnv,
         StepId::Verify,
+        StepId::Commit,
+        StepId::RetireLegacy,
     ];
 
     /// Uninstall steps in execution order.
-    pub const UNINSTALL_ORDER: [StepId; 4] = [
-        StepId::UninstallRtk,
+    pub const UNINSTALL_ORDER: [StepId; 5] = [
+        StepId::Recover,
         StepId::UninstallEnv,
-        StepId::UninstallShims,
-        StepId::UninstallSill,
+        StepId::UninstallAgents,
+        StepId::UninstallRelease,
+        StepId::RetireLegacy,
     ];
 
-    /// Stable identifier used in JSONL records, for example `sill-download`.
+    /// Stable identifier used in JSONL records.
     #[must_use]
     pub const fn id(self) -> &'static str {
         match self {
-            StepId::Dotfiles => "dotfiles",
-            StepId::Manifests => "manifests",
-            StepId::SillDownload => "sill-download",
-            StepId::SillExtract => "sill-extract",
-            StepId::SillSource => "sill-source",
-            StepId::SillBuild => "sill-build",
-            StepId::SillOverlay => "sill-overlay",
-            StepId::OxideBinaries => "oxide-binaries",
-            StepId::ShimLinks => "shim-links",
+            StepId::Recover => "recover",
             StepId::LogLayout => "log-layout",
+            StepId::StageRuntime => "stage-runtime",
+            StepId::RecordInstall => "record-install",
+            StepId::PublishHelper => "publish-helper",
             StepId::ConfigureClaude => "configure-claude",
-            StepId::UserEnv => "user-env",
             StepId::ConfigureCodex => "configure-codex",
-            StepId::ClaudeHook => "claude-hook",
-            StepId::Rtk => "rtk",
+            StepId::UserEnv => "user-env",
             StepId::Verify => "verify",
+            StepId::Commit => "commit",
+            StepId::RetireLegacy => "retire-legacy",
             StepId::UninstallEnv => "uninstall-env",
-            StepId::UninstallShims => "uninstall-shims",
-            StepId::UninstallSill => "uninstall-sill",
-            StepId::UninstallRtk => "uninstall-rtk",
+            StepId::UninstallAgents => "uninstall-agents",
+            StepId::UninstallRelease => "uninstall-release",
         }
     }
 
@@ -108,26 +86,20 @@ impl StepId {
     #[must_use]
     pub const fn name(self) -> &'static str {
         match self {
-            StepId::Dotfiles => "dotfiles install",
-            StepId::Manifests => "read manifests",
-            StepId::SillDownload => "download Sill",
-            StepId::SillExtract => "extract Sill",
-            StepId::SillSource => "Sill source",
-            StepId::SillBuild => "build Sill",
-            StepId::SillOverlay => "overlay fork bash",
-            StepId::OxideBinaries => "install oxide binaries",
-            StepId::ShimLinks => "create shims",
+            StepId::Recover => "recover interrupted install",
             StepId::LogLayout => "create log layout",
-            StepId::ConfigureClaude => "validate Claude shell",
-            StepId::UserEnv => "set user environment",
-            StepId::ConfigureCodex => "configure Codex",
-            StepId::ClaudeHook => "register Claude hook",
-            StepId::Rtk => "install rtk",
+            StepId::StageRuntime => "stage and verify runtime",
+            StepId::RecordInstall => "record active runtime",
+            StepId::PublishHelper => "publish oxide-shell hook",
+            StepId::ConfigureClaude => "configure Claude shell",
+            StepId::ConfigureCodex => "configure Codex shell",
+            StepId::UserEnv => "activate user environment",
             StepId::Verify => "verify shell",
+            StepId::Commit => "commit install",
+            StepId::RetireLegacy => "retire legacy assets",
             StepId::UninstallEnv => "restore user environment",
-            StepId::UninstallShims => "remove shims",
-            StepId::UninstallSill => "remove Sill",
-            StepId::UninstallRtk => "remove rtk",
+            StepId::UninstallAgents => "remove agent registrations",
+            StepId::UninstallRelease => "remove runtime release",
         }
     }
 }

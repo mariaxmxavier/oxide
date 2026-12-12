@@ -11,11 +11,12 @@ use std::path::{Path, PathBuf};
 use serde_json::{Value, json};
 
 use crate::application::ports::configuration::{
-    AgentConfigurator, Clock, ConfigurationError, ConfigurationPlan, FileStore,
+    AgentConfigurator, Clock, ConfigurationError, ConfigurationPlan, ConfigurationStatus, FileStore,
 };
 use crate::application::ports::discovery::ShellProbe;
 use crate::domain::commands::Agent;
 use crate::domain::environment::{EnvironmentVariable, ShellPath};
+use crate::infrastructure::agents::run_agent_probe;
 
 /// Environment variable that Claude Code reads to find its Bash.
 pub const GIT_BASH_PATH_VARIABLE: &str = "CLAUDE_CODE_GIT_BASH_PATH";
@@ -28,25 +29,87 @@ pub const HOOK_SUBCOMMAND: &str = "hook claude-pre-tool-use";
 pub const HOOK_COMMAND: &str = "~/.oxide/bin/oxide-shell.exe hook claude-pre-tool-use";
 /// Tool the hook applies to.
 const HOOK_MATCHER: &str = "Bash";
+const CLAUDE_PROGRAMS: &[&str] = &["claude", "claude.cmd"];
 
-/// Validates a Sill shell for Claude Code, produces the environment value, and
+/// Identity of the installed Claude Code CLI, from `claude --version`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ClaudeCliIdentity {
+    /// The command exited 0 and its output names Claude Code.
+    ClaudeCode,
+    /// No `claude` executable was found on `PATH`.
+    Absent,
+    /// An executable ran, but it did not report success or name Claude Code.
+    Unexpected(Option<i32>),
+}
+
+/// Reports whether the installed `claude` executable is Claude Code.
+pub trait ClaudeCliProbe {
+    /// Runs the version probe.
+    ///
+    /// # Errors
+    /// Returns [`ConfigurationError::AgentProbe`] when the executable exists
+    /// but cannot be started.
+    fn identity(&self) -> Result<ClaudeCliIdentity, ConfigurationError>;
+}
+
+/// Runs `claude --version` from the temporary directory.
+pub struct InstalledClaudeCli;
+
+impl ClaudeCliProbe for InstalledClaudeCli {
+    fn identity(&self) -> Result<ClaudeCliIdentity, ConfigurationError> {
+        let cwd = std::env::temp_dir();
+        let Some(output) = run_agent_probe(
+            Agent::Claude,
+            CLAUDE_PROGRAMS,
+            &["--version".to_owned()],
+            &cwd,
+            &[],
+        )?
+        else {
+            return Ok(ClaudeCliIdentity::Absent);
+        };
+        Ok(classify_version_output(output.code, &output.stdout))
+    }
+}
+
+/// Classifies the result of `claude --version`.
+#[must_use]
+pub fn classify_version_output(code: Option<i32>, stdout: &[u8]) -> ClaudeCliIdentity {
+    if code == Some(0) && String::from_utf8_lossy(stdout).contains("(Claude Code)") {
+        ClaudeCliIdentity::ClaudeCode
+    } else {
+        ClaudeCliIdentity::Unexpected(code)
+    }
+}
+
+/// Validates a Brush shell for Claude Code, produces the environment value, and
 /// merges the subagent hook into the user settings.
 pub struct ClaudeConfigurator<'a> {
     probe: &'a dyn ShellProbe,
+    cli: &'a dyn ClaudeCliProbe,
     files: &'a dyn FileStore,
     clock: &'a dyn Clock,
 }
 
 impl<'a> ClaudeConfigurator<'a> {
-    /// Creates the configurator. `probe` verifies that the shell is the pinned Sill build.
+    /// Creates the configurator. `probe` verifies that the shell is the pinned Brush build.
     #[must_use]
-    pub const fn new(
+    pub fn new(probe: &'a dyn ShellProbe, files: &'a dyn FileStore, clock: &'a dyn Clock) -> Self {
+        static CLI: InstalledClaudeCli = InstalledClaudeCli;
+        Self::with_cli(probe, &CLI, files, clock)
+    }
+
+    /// Creates the configurator with an injected CLI probe.
+    #[must_use]
+    pub const fn with_cli(
         probe: &'a dyn ShellProbe,
+        cli: &'a dyn ClaudeCliProbe,
         files: &'a dyn FileStore,
         clock: &'a dyn Clock,
     ) -> Self {
         Self {
             probe,
+            cli,
             files,
             clock,
         }
@@ -59,7 +122,23 @@ impl AgentConfigurator for ClaudeConfigurator<'_> {
         shell: &ShellPath,
         home: &Path,
     ) -> Result<ConfigurationPlan, ConfigurationError> {
-        if !shell.as_path().is_file() {
+        match self.cli.identity()? {
+            ClaudeCliIdentity::ClaudeCode => {}
+            ClaudeCliIdentity::Absent => {
+                return Ok(ConfigurationPlan::skipped(
+                    Agent::Claude,
+                    ConfigurationStatus::AgentAbsent,
+                    "Claude Code is not installed; configuration was skipped",
+                ));
+            }
+            ClaudeCliIdentity::Unexpected(code) => {
+                return Err(ConfigurationError::AgentProbe {
+                    agent: Agent::Claude.name(),
+                    reason: format!("unexpected --version result (exit {code:?})"),
+                });
+            }
+        }
+        if !self.files.is_file(shell.as_path()) {
             return Err(ConfigurationError::InvalidShell(format!(
                 "shell does not exist: {}",
                 shell.display()
@@ -73,18 +152,23 @@ impl AgentConfigurator for ClaudeConfigurator<'_> {
             .map_err(|error| io_error(&target, &error))?
             .unwrap_or_default();
         let merged = merge_pre_tool_use_hook(&existing, HOOK_COMMAND)?;
-        let changed = merged.is_some();
+        let status = if merged.is_some() {
+            ConfigurationStatus::Configured
+        } else {
+            ConfigurationStatus::Unchanged
+        };
         Ok(ConfigurationPlan {
             agent: Agent::Claude,
             target: Some(target),
-            changed,
+            status,
+            previous_content: None,
             content: merged,
             env: vec![EnvironmentVariable::new(
                 GIT_BASH_PATH_VARIABLE,
                 shell.display(),
             )],
             summary: format!(
-                "set {GIT_BASH_PATH_VARIABLE} to the Sill shell; register the subagent PreToolUse hook"
+                "set {GIT_BASH_PATH_VARIABLE} to the Brush shell; register the subagent PreToolUse hook"
             ),
         })
     }
@@ -229,3 +313,7 @@ fn io_error(path: &Path, error: &std::io::Error) -> ConfigurationError {
         reason: error.to_string(),
     }
 }
+
+#[cfg(test)]
+#[path = "../../../../tests/infrastructure/agents/claude/configuration/mod.rs"]
+mod tests;

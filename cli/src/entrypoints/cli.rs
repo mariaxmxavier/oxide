@@ -27,11 +27,11 @@ pub const EXIT_USAGE: i32 = 2;
 pub const USAGE: &str = concat!(
     "oxide ",
     env!("CARGO_PKG_VERSION"),
-    ": installs dotfiles, Sill, the Oxide shims, rtk, logs and agent configuration.
+    ": installs the Brush-based Bash runtime and agent configuration.
 
 usage:
   oxide install [--verbose] [--force] [--dry-run] [--home <dir>]
-                [--local-app-data <dir>] [--source <dir>]
+                [--local-app-data <dir>]
   oxide uninstall [--dry-run] [--home <dir>] [--local-app-data <dir>]
   oxide status [--home <dir>] [--local-app-data <dir>]
   oxide --help
@@ -43,9 +43,6 @@ options:
   --home <dir>             base for ~/.oxide (default: %USERPROFILE%)
   --local-app-data <dir>   base for Oxide\\ (default: %LOCALAPPDATA%); the user
                            environment is not changed when either override is given
-  --source <dir>           existing Sill fork checkout to build from
-                           (default: clone into Oxide\\src\\sill)
-
 exit codes: 0 ok, 1 a step failed (or status found a missing step), 2 usage error"
 );
 
@@ -103,7 +100,6 @@ enum Flag {
     DryRun,
     Home,
     LocalAppData,
-    Source,
 }
 
 impl Flag {
@@ -115,14 +111,13 @@ impl Flag {
             "--dry-run" => Some(Flag::DryRun),
             "--home" => Some(Flag::Home),
             "--local-app-data" => Some(Flag::LocalAppData),
-            "--source" => Some(Flag::Source),
             _ => None,
         }
     }
 
     /// True for flags that take a `<dir>` value.
     const fn takes_value(self) -> bool {
-        matches!(self, Flag::Home | Flag::LocalAppData | Flag::Source)
+        matches!(self, Flag::Home | Flag::LocalAppData)
     }
 
     /// Name as typed on the command line.
@@ -133,7 +128,6 @@ impl Flag {
             Flag::DryRun => "--dry-run",
             Flag::Home => "--home",
             Flag::LocalAppData => "--local-app-data",
-            Flag::Source => "--source",
         }
     }
 }
@@ -215,7 +209,6 @@ fn parse_options(command: Command, rest: &[String]) -> Result<Options, UsageErro
             match flag {
                 Flag::Home => options.home = Some(path),
                 Flag::LocalAppData => options.local_app_data = Some(path),
-                Flag::Source => options.source = Some(path),
                 Flag::Verbose | Flag::Force | Flag::DryRun => {}
             }
         } else {
@@ -226,7 +219,7 @@ fn parse_options(command: Command, rest: &[String]) -> Result<Options, UsageErro
                 Flag::Verbose => options.verbose = true,
                 Flag::Force => options.force = true,
                 Flag::DryRun => options.dry_run = true,
-                Flag::Home | Flag::LocalAppData | Flag::Source => {}
+                Flag::Home | Flag::LocalAppData => {}
             }
         }
     }

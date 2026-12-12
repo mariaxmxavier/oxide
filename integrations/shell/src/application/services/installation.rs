@@ -1,4 +1,4 @@
-//! Discovery of the pinned Sill shell and installed agent versions.
+//! Discovery of the pinned Brush shell and installed agent versions.
 
 use crate::application::ports::discovery::{
     AgentLocator, DiscoveredShell, DiscoveryError, ShellLocator,
@@ -8,7 +8,7 @@ use crate::domain::commands::Agent;
 /// Result of the `discover` command.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DiscoveryReport {
-    /// The located Sill shell.
+    /// The located Brush shell.
     pub shell: DiscoveredShell,
     /// Installed Codex CLI version, if it could be determined.
     pub codex_version: Option<String>,

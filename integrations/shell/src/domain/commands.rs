@@ -41,7 +41,7 @@ impl DryRun {
 /// Top-level command accepted by `oxide-shell`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CommandKind {
-    /// `discover`: locate the pinned Sill `bash.exe`.
+    /// `discover`: locate the pinned Brush `bash.exe`.
     Discover,
     /// `configure codex`: write `[windows] shell_path` into Codex `config.toml`.
     ConfigureCodex,

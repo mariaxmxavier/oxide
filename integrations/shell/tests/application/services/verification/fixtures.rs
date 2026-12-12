@@ -14,12 +14,19 @@ use crate::domain::execution::status::ExitStatus;
 
 pub(super) const TRACE: &str = "trace.jsonl";
 
+/// Process id the scripted runner reports for every run; its trace records use it too.
+pub(super) const PROBE_PID: u32 = 41;
+
 /// Runner that echoes the script after `echo ` and exits with the code after `exit `.
-/// When `trace` is set, it appends Sill-shaped records for each run.
+/// When `trace` is set, it appends Oxide trace records for each run.
 pub(super) struct ScriptedRunner<'a> {
     pub(super) files: Option<&'a MemoryFiles>,
     pub(super) trace_exit_code: i32,
     pub(super) fail_spawn: bool,
+    /// Whether the runner reports the probe's process id.
+    pub(super) report_pid: bool,
+    /// Whether trace records use the argument-free runtime schema instead of the legacy one.
+    pub(super) runtime_schema: bool,
     pub(super) requests: RefCell<Vec<ExecutionRequest>>,
 }
 
@@ -29,6 +36,8 @@ impl ScriptedRunner<'_> {
             files: None,
             trace_exit_code: 0,
             fail_spawn: false,
+            report_pid: true,
+            runtime_schema: false,
             requests: RefCell::new(Vec::new()),
         }
     }
@@ -49,14 +58,20 @@ impl ShellRunner for ScriptedRunner<'_> {
         }
         let script = request.argv.last().cloned().unwrap_or_default();
         if let Some(files) = self.files {
-            files.append(
-                    TRACE,
-                    &format!(
-                        "{{\"pid\":41,\"cwd\":\"x\",\"argv\":[\"bash.exe\",\"-c\",\"{script}\"],\"ts\":\"t\",\"event\":\"start\"}}\n\
-                         {{\"ts\":\"t\",\"pid\":41,\"event\":\"exit\",\"exit_code\":{},\"duration_ms\":3}}\n",
-                        self.trace_exit_code
-                    ),
-                );
+            let records = if self.runtime_schema {
+                format!(
+                    "{{\"schema_version\":1,\"ts\":\"t\",\"component\":\"oxide-runtime\",\"event\":\"start\",\"pid\":{PROBE_PID}}}\n\
+                     {{\"schema_version\":1,\"ts\":\"t\",\"component\":\"oxide-runtime\",\"event\":\"exit\",\"pid\":{PROBE_PID},\"exit_code\":{}}}\n",
+                    self.trace_exit_code
+                )
+            } else {
+                format!(
+                    "{{\"pid\":{PROBE_PID},\"cwd\":\"x\",\"argv\":[\"bash.exe\",\"-c\",\"{script}\"],\"ts\":\"t\",\"event\":\"start\"}}\n\
+                     {{\"ts\":\"t\",\"pid\":{PROBE_PID},\"event\":\"exit\",\"exit_code\":{},\"duration_ms\":3}}\n",
+                    self.trace_exit_code
+                )
+            };
+            files.append(TRACE, &records);
         }
         let (stdout, code) = if let Some(code) = script.strip_prefix("exit ") {
             (Vec::new(), code.parse().unwrap_or(1))
@@ -69,6 +84,7 @@ impl ShellRunner for ScriptedRunner<'_> {
             stdout,
             stderr: Vec::new(),
             status: ExitStatus::new(Some(code)),
+            pid: self.report_pid.then_some(PROBE_PID),
         })
     }
 }
@@ -118,7 +134,10 @@ impl Env {
         Self(HashMap::new())
     }
     pub(super) fn with_trace() -> Self {
-        Self(HashMap::from([("SILL_TRACE".to_owned(), TRACE.to_owned())]))
+        Self(HashMap::from([(
+            "OXIDE_TRACE_PATH".to_owned(),
+            TRACE.to_owned(),
+        )]))
     }
 }
 

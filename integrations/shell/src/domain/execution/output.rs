@@ -11,4 +11,6 @@ pub struct ExecutionOutput {
     pub stderr: Vec<u8>,
     /// Exit status reported by the operating system.
     pub status: ExitStatus,
+    /// Process id of the spawned shell, when the runner can report it.
+    pub pid: Option<u32>,
 }

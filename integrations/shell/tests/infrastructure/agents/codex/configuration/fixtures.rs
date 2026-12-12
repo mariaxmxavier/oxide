@@ -52,7 +52,7 @@ impl Clock for FixedClock {
 
 pub(crate) fn fixture() -> (MemoryFiles, ShellPath, PathBuf) {
     let root = std::env::temp_dir().join("oxide-codex-unit");
-    let shell = ShellPath::new(root.join("sill").join("bash.exe"))
+    let shell = ShellPath::new(root.join("brush").join("bash.exe"))
         .unwrap_or_else(|error| unreachable!("{error}"));
     let files = MemoryFiles::default();
     files

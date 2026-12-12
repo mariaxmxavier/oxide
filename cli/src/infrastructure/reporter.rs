@@ -177,7 +177,7 @@ impl Reporter for TerminalReporter {
         if let Some((label, message)) = &summary.failure {
             let command = if matches!(
                 label.id,
-                StepId::UninstallEnv | StepId::UninstallShims | StepId::UninstallSill
+                StepId::UninstallEnv | StepId::UninstallAgents | StepId::UninstallRelease
             ) {
                 "oxide uninstall --verbose"
             } else {

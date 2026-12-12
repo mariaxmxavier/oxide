@@ -1,11 +1,11 @@
-//! Agent identity chain carried to Sill in `SILL_AGENT_PATH` (ADR 0003).
+//! Agent identity chain carried to Brush in `OXIDE_AGENT_PATH` (ADR 0003).
 //!
 //! The chain is a `/`-separated list of agent ids below a session, for example
 //! `parent/child`. Every segment is path-safe, so the value can be placed in a
 //! single-quoted shell assignment without further escaping.
 
-/// Environment variable that carries the agent chain to Sill.
-pub const AGENT_PATH_VARIABLE: &str = "SILL_AGENT_PATH";
+/// Environment variable that carries the agent chain to Brush.
+pub const AGENT_PATH_VARIABLE: &str = "OXIDE_AGENT_PATH";
 
 /// Longest segment kept; longer identifiers are truncated.
 const MAX_SEGMENT_CHARS: usize = 128;

@@ -1,4 +1,4 @@
-//! Adapters that implement application ports using Windows, Sill, Codex, and Claude specifics.
+//! Adapters that implement application ports using Windows, Brush, Codex, and Claude specifics.
 //!
 //! May import `application`, `domain`, `std`, and the allowed external crates.
 

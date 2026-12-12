@@ -1,76 +1,96 @@
 <#
 .SYNOPSIS
-Builds the oxide command from this repository and runs `oxide install`.
+Builds the oxide command from this repository and runs `oxide install`, `oxide status`
+or `oxide uninstall`.
 
 .DESCRIPTION
-Thin bootstrap. All installation logic lives in the `oxide` binary (cli/). This script:
+Builds the release CLI and runs it from the repository root. The CLI performs the
+operation. For install, the CLI also copies itself to the Oxide bin directory.
 
-1. Checks that cargo is on PATH.
-2. Installs the binary with `cargo install --path cli --locked --root %USERPROFILE%\.oxide`,
-   so it lands in %USERPROFILE%\.oxide\bin.
-3. Runs `oxide install` from the repository root, mapping the parameters below to flags.
+Under -WhatIf, install and uninstall run the CLI with --dry-run, which writes nothing.
+Status is read-only and runs unchanged. Cargo can still update build artifacts.
 
-Under -WhatIf, step 2 is replaced by `cargo run -p oxide`, which builds into the repository
-target folder only, and the install runs with --dry-run (nothing is written under
-%USERPROFILE%\.oxide or the user environment).
-
-Sign in to Git, Claude Code and Codex before running this script. Oxide never logs in and
-never handles credentials.
+.PARAMETER Command
+The CLI subcommand to run: install (default), status or uninstall.
 
 .PARAMETER Force
 Maps to `oxide install --force`: run every step even when its check is already satisfied.
+Only install accepts it; any other command fails before it builds anything.
 
 .PARAMETER Verbose
 Common parameter. Maps to `oxide install --verbose`: child command output is shown under
-each step.
+each step. Ignored by status and uninstall.
 
 .PARAMETER WhatIf
-Common parameter. Maps to `oxide install --dry-run`: check only, print what would change.
+Common parameter. Maps to `--dry-run` for install and uninstall: check only, print what
+would change.
+
+.PARAMETER HomeDir
+Maps to `--home`. Defaults to the user profile. An explicit value disables changes to
+the persistent user environment.
+
+.PARAMETER LocalAppData
+Maps to `--local-app-data`. Defaults to the local application data directory. An explicit
+value disables changes to the persistent user environment.
 
 .EXAMPLE
 PS> .\bootstrap\windows\installation\Install-Oxide.ps1 -Verbose -Force
 
 .EXAMPLE
-PS> .\bootstrap\windows\installation\Install-Oxide.ps1 -WhatIf
+PS> .\bootstrap\windows\installation\Install-Oxide.ps1 -Command status -HomeDir $env:TEMP\x
+
+.EXAMPLE
+PS> .\bootstrap\windows\installation\Install-Oxide.ps1 -Command uninstall -WhatIf
 
 .OUTPUTS
-None. The exit code is the exit code of `oxide install`: 0 ok, 1 a step failed, 2 usage error.
+The CLI's report. The wrapper returns the exit status from Cargo or the CLI.
 
 .NOTES
 Requires PowerShell 5.1 or later and the Rust toolchain (cargo) on PATH.
 #>
 [CmdletBinding(SupportsShouldProcess = $true, ConfirmImpact = 'Medium')]
 param(
-    [switch] $Force
+    [ValidateSet('install', 'status', 'uninstall')]
+    [string] $Command = 'install',
+    [switch] $Force,
+    [ValidateNotNullOrEmpty()]
+    [string] $HomeDir,
+    [ValidateNotNullOrEmpty()]
+    [string] $LocalAppData
 )
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
+$PSNativeCommandUseErrorActionPreference = $false
 
 $repoRoot = [System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..\..\..'))
-$oxideHome = Join-Path ([Environment]::GetFolderPath('UserProfile')) '.oxide'
 
 if (-not (Get-Command cargo -ErrorAction SilentlyContinue)) {
     throw 'cargo was not found on PATH. Install the Rust toolchain (rustup) and run this script again.'
 }
+if ($Force -and $Command -ne 'install') {
+    throw "-Force applies only to install, not $Command."
+}
 
-$oxideArgs = @('install')
-if ($VerbosePreference -eq 'Continue') { $oxideArgs += '--verbose' }
+$oxideArgs = @($Command)
+if ($Command -eq 'install' -and $VerbosePreference -eq 'Continue') { $oxideArgs += '--verbose' }
 if ($Force) { $oxideArgs += '--force' }
-if ($WhatIfPreference) { $oxideArgs += '--dry-run' }
+if ($WhatIfPreference -and $Command -ne 'status') { $oxideArgs += '--dry-run' }
+if ($PSBoundParameters.ContainsKey('HomeDir')) {
+    $oxideArgs += @('--home', $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($HomeDir))
+}
+if ($PSBoundParameters.ContainsKey('LocalAppData')) {
+    $oxideArgs += @('--local-app-data', $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($LocalAppData))
+}
+
+if ($Command -ne 'status' -and -not $WhatIfPreference) {
+    $action = if ($Command -eq 'install') { 'Install' } else { 'Uninstall' }
+    if (-not $PSCmdlet.ShouldProcess('Oxide Bash runtime', $action)) { return }
+}
 
 Push-Location $repoRoot
 try {
-    if ($WhatIfPreference) {
-        & cargo run --locked -p oxide -- @oxideArgs
-    }
-    else {
-        & cargo install --path cli --locked --root $oxideHome
-        if ($LASTEXITCODE -ne 0) {
-            throw "cargo install failed with exit code $LASTEXITCODE."
-        }
-        & (Join-Path $oxideHome 'bin\oxide.exe') @oxideArgs
-    }
+    & cargo +stable run --quiet --release --locked -p oxide -- @oxideArgs
     $exitCode = $LASTEXITCODE
 }
 finally {

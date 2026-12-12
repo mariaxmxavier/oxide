@@ -7,6 +7,7 @@ fn output(code: Option<i32>, stdout: &[u8]) -> ExecutionOutput {
         stdout: stdout.to_vec(),
         stderr: Vec::new(),
         status: ExitStatus::new(code),
+        pid: None,
     }
 }
 

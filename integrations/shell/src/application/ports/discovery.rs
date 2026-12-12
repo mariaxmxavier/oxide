@@ -1,4 +1,4 @@
-//! Ports for locating the installed Sill shell and agent CLIs.
+//! Ports for locating the installed Brush shell and agent CLIs.
 
 use thiserror::Error;
 
@@ -21,15 +21,15 @@ pub struct DiscoveredShell {
 #[derive(Debug, Clone, Error, PartialEq, Eq)]
 pub enum DiscoveryError {
     /// No `bash.exe` exists at the expected install location.
-    #[error("Sill {version} bash.exe not found at '{path}'")]
+    #[error("Oxide Bash runtime {version} not found at '{path}'")]
     NotInstalled {
-        /// Pinned Sill version that was searched for.
+        /// Pinned Brush version that was searched for.
         version: String,
         /// Location that was checked.
         path: String,
     },
     /// The shell reports a different version than the pin.
-    #[error("shell at '{path}' reports '{actual}', expected Sill {expected}")]
+    #[error("shell at '{path}' reports '{actual}', expected Brush {expected}")]
     VersionMismatch {
         /// Shell that was probed.
         path: String,
@@ -49,7 +49,7 @@ impl From<ExecutionError> for DiscoveryError {
     }
 }
 
-/// Finds the pinned Sill installation.
+/// Finds the pinned Brush installation.
 pub trait ShellLocator {
     /// Locates the pinned shell and verifies its version.
     ///
@@ -59,7 +59,7 @@ pub trait ShellLocator {
     fn locate(&self) -> Result<DiscoveredShell, DiscoveryError>;
 }
 
-/// Checks that a given shell path is the pinned Sill build.
+/// Checks that a given shell path is the pinned Brush build.
 pub trait ShellProbe {
     /// Returns the first `--version` line of `shell` after verifying the pin.
     ///

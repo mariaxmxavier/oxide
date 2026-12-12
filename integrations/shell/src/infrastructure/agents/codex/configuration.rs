@@ -7,15 +7,16 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 
+use super::discovery::CODEX_PROGRAMS;
 use crate::application::ports::configuration::{
-    AgentConfigurator, Clock, ConfigurationError, ConfigurationPlan, FileStore,
+    AgentConfigurator, Clock, ConfigurationError, ConfigurationPlan, ConfigurationStatus, FileStore,
 };
 use crate::domain::commands::Agent;
 use crate::domain::environment::ShellPath;
+use crate::infrastructure::agents::run_agent_probe;
 
 /// Codex configuration file name inside the Codex home.
 pub const CONFIG_FILE: &str = "config.toml";
-const CODEX_PROGRAMS: &[&str] = &["codex", "codex.cmd"];
 
 /// Result of checking whether the installed Codex actually recognizes `windows.shell_path`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -24,14 +25,17 @@ pub enum ShellPathSupport {
     Supported,
     /// Codex explicitly rejected the key as unknown.
     Unsupported,
-    /// The probe could not establish whether Codex recognizes the key.
-    Inconclusive,
+    /// No Codex CLI executable could be found.
+    Unavailable,
 }
 
 /// Probes the behavior of the installed Codex CLI without contacting a model provider.
 pub trait CodexCapabilityProbe {
     /// Checks support for `[windows] shell_path`.
-    fn shell_path_support(&self) -> ShellPathSupport;
+    ///
+    /// # Errors
+    /// Returns an error when the probe cannot establish compatibility.
+    fn shell_path_support(&self) -> Result<ShellPathSupport, ConfigurationError>;
 }
 
 /// Writes `[windows] shell_path` for Codex.
@@ -70,6 +74,23 @@ impl AgentConfigurator for CodexConfigurator<'_> {
         shell: &ShellPath,
         home: &Path,
     ) -> Result<ConfigurationPlan, ConfigurationError> {
+        match self.capability.shell_path_support()? {
+            ShellPathSupport::Unsupported => {
+                return Ok(ConfigurationPlan::skipped(
+                    Agent::Codex,
+                    ConfigurationStatus::Unsupported,
+                    "installed Codex does not support [windows] shell_path; configuration was skipped",
+                ));
+            }
+            ShellPathSupport::Unavailable => {
+                return Ok(ConfigurationPlan::skipped(
+                    Agent::Codex,
+                    ConfigurationStatus::AgentAbsent,
+                    "Codex is not installed; configuration was skipped",
+                ));
+            }
+            ShellPathSupport::Supported => {}
+        }
         if !shell.is_bash() {
             return Err(ConfigurationError::InvalidShell(format!(
                 "Codex requires bash.exe, got '{}'",
@@ -85,26 +106,20 @@ impl AgentConfigurator for CodexConfigurator<'_> {
         let target = home.join(CONFIG_FILE);
         let existing = self.read_existing(&target)?;
         let content = merge_shell_path(&existing, &shell.display())?;
+        let status = if content == existing {
+            ConfigurationStatus::Unchanged
+        } else {
+            ConfigurationStatus::Configured
+        };
         Ok(ConfigurationPlan {
             agent: Agent::Codex,
             target: Some(target),
-            changed: content != existing,
-            content: Some(content),
+            status,
+            previous_content: status.changed().then_some(existing),
+            content: status.changed().then_some(content),
             env: Vec::new(),
             summary: "set [windows] shell_path in config.toml".to_owned(),
         })
-    }
-
-    fn warnings(&self) -> Vec<String> {
-        match self.capability.shell_path_support() {
-            ShellPathSupport::Supported => Vec::new(),
-            ShellPathSupport::Unsupported => vec![
-                "warning: installed Codex does not support [windows] shell_path; the setting will be written but ignored".to_owned(),
-            ],
-            ShellPathSupport::Inconclusive => vec![
-                "warning: review needed: could not confirm whether installed Codex supports [windows] shell_path; the setting will be written".to_owned(),
-            ],
-        }
     }
 
     fn apply(&self, plan: &ConfigurationPlan) -> Result<Option<PathBuf>, ConfigurationError> {
@@ -128,14 +143,18 @@ impl AgentConfigurator for CodexConfigurator<'_> {
 
 /// Classifies output from the isolated Codex configuration-load probe.
 #[must_use]
-pub fn classify_capability_output(code: i32, stdout: &[u8], stderr: &[u8]) -> ShellPathSupport {
+pub fn classify_capability_output(
+    code: i32,
+    stdout: &[u8],
+    stderr: &[u8],
+) -> Option<ShellPathSupport> {
     if code == 0 {
         // The isolated command loaded the config successfully, so the invalid
         // path was ignored rather than validated as `windows.shell_path`.
-        return ShellPathSupport::Unsupported;
+        return Some(ShellPathSupport::Unsupported);
     }
     if code != 1 {
-        return ShellPathSupport::Inconclusive;
+        return None;
     }
     let output = format!(
         "{}\n{}",
@@ -147,56 +166,53 @@ pub fn classify_capability_output(code: i32, stdout: &[u8], stderr: &[u8]) -> Sh
         && (output.contains("does not name an existing file")
             || output.contains("must name an existing file"))
     {
-        return ShellPathSupport::Supported;
+        return Some(ShellPathSupport::Supported);
     }
     if output.contains("unknown field") && output.contains("shell_path")
         || output.contains("unknown config key") && output.contains("windows.shell_path")
     {
-        return ShellPathSupport::Unsupported;
+        return Some(ShellPathSupport::Unsupported);
     }
-    ShellPathSupport::Inconclusive
+    None
 }
 
 /// Runs a local config-load probe against an isolated Codex home.
 pub struct InstalledCodexCapability;
 
 impl CodexCapabilityProbe for InstalledCodexCapability {
-    fn shell_path_support(&self) -> ShellPathSupport {
-        probe_program(CODEX_PROGRAMS[0])
-            .or_else(|| probe_program(CODEX_PROGRAMS[1]))
-            .unwrap_or(ShellPathSupport::Inconclusive)
+    fn shell_path_support(&self) -> Result<ShellPathSupport, ConfigurationError> {
+        let home = ProbeHome::create().map_err(|error| io_error(&std::env::temp_dir(), &error))?;
+        let missing_shell = home.path().join("__oxide_missing__").join("bash.exe");
+        let mut document = toml_edit::DocumentMut::new();
+        document["windows"] = toml_edit::table();
+        document["windows"]["shell_path"] =
+            toml_edit::value(missing_shell.to_string_lossy().as_ref());
+        let config = home.path().join(CONFIG_FILE);
+        fs::write(&config, document.to_string()).map_err(|error| io_error(&config, &error))?;
+        let Some(output) = run_agent_probe(
+            Agent::Codex,
+            CODEX_PROGRAMS,
+            &["debug".to_owned(), "prompt-input".to_owned()],
+            home.path(),
+            &[(
+                "CODEX_HOME".to_owned(),
+                home.path().to_string_lossy().into_owned(),
+            )],
+        )?
+        else {
+            return Ok(ShellPathSupport::Unavailable);
+        };
+        output
+            .code
+            .and_then(|code| classify_capability_output(code, &output.stdout, &output.stderr))
+            .ok_or_else(|| ConfigurationError::AgentProbe {
+                agent: Agent::Codex.name(),
+                reason: format!(
+                    "could not confirm support for [windows] shell_path (exit {:?})",
+                    output.code
+                ),
+            })
     }
-}
-
-fn probe_program(program: &str) -> Option<ShellPathSupport> {
-    let Ok(home) = ProbeHome::create() else {
-        return Some(ShellPathSupport::Inconclusive);
-    };
-    let missing_shell = home.path().join("__oxide_missing__").join("bash.exe");
-    let mut document = toml_edit::DocumentMut::new();
-    document["windows"] = toml_edit::table();
-    document["windows"]["shell_path"] = toml_edit::value(missing_shell.to_string_lossy().as_ref());
-    if fs::write(home.path().join(CONFIG_FILE), document.to_string()).is_err() {
-        return Some(ShellPathSupport::Inconclusive);
-    }
-    let Ok(output) = crate::infrastructure::platform::windows::processes::run(
-        Path::new(program),
-        &["debug".to_owned(), "prompt-input".to_owned()],
-        home.path(),
-        &[(
-            "CODEX_HOME".to_owned(),
-            home.path().to_string_lossy().into_owned(),
-        )],
-        &[],
-        &[],
-    ) else {
-        return None;
-    };
-    Some(classify_capability_output(
-        output.code.unwrap_or(-1),
-        &output.stdout,
-        &output.stderr,
-    ))
 }
 
 struct ProbeHome(PathBuf);
@@ -273,6 +289,9 @@ pub fn merge_shell_path(existing: &str, shell_path: &str) -> Result<String, Conf
         .ok_or_else(|| {
             ConfigurationError::Toml("[windows] exists but is not a table".to_owned())
         })?;
+    if windows.get("shell_path").and_then(toml_edit::Item::as_str) == Some(shell_path) {
+        return Ok(existing.to_owned());
+    }
     windows["shell_path"] = toml_edit::value(shell_path);
     Ok(document.to_string())
 }

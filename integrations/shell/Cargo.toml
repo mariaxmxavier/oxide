@@ -1,7 +1,7 @@
 [package]
 name = "oxide-shell"
 version = "0.1.0"
-description = "Oxide shell integration: configures and verifies the Sill bash.exe for Claude Code and Codex"
+description = "Verifies the Oxide Bash runtime and configures compatible Claude Code and Codex installations"
 edition.workspace = true
 license.workspace = true
 publish.workspace = true
@@ -20,8 +20,8 @@ name = "toml_merge"
 path = "tests/infrastructure/agents/codex/configuration/toml_merge.rs"
 
 [[test]]
-name = "sill"
-path = "tests/infrastructure/shell/sill/sill_backed.rs"
+name = "brush"
+path = "tests/infrastructure/shell/brush/brush_runtime.rs"
 
 [dependencies]
 serde_json = { workspace = true, features = ["preserve_order"] }

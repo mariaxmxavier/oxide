@@ -2,7 +2,7 @@ use std::cell::Cell;
 use std::path::{Path, PathBuf};
 
 use crate::application::ports::configuration::{
-    AgentConfigurator, ConfigurationError, ConfigurationPlan,
+    AgentConfigurator, ConfigurationError, ConfigurationPlan, ConfigurationStatus,
 };
 use crate::domain::commands::Agent;
 use crate::domain::environment::ShellPath;
@@ -37,7 +37,12 @@ impl AgentConfigurator for FakeConfigurator {
         Ok(ConfigurationPlan {
             agent: Agent::Codex,
             target: Some(home.join("config.toml")),
-            changed: self.changed,
+            status: if self.changed {
+                ConfigurationStatus::Configured
+            } else {
+                ConfigurationStatus::Unchanged
+            },
+            previous_content: None,
             content: Some(format!("[windows]\nshell_path = '{}'\n", shell.display())),
             env: Vec::new(),
             summary: "set [windows] shell_path".to_owned(),

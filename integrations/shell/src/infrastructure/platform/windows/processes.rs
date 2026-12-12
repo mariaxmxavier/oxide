@@ -13,6 +13,8 @@ pub struct ProcessOutput {
     pub stderr: Vec<u8>,
     /// Exit code, or `None` when the process ended without one.
     pub code: Option<i32>,
+    /// Operating-system process id of the spawned program.
+    pub pid: u32,
 }
 
 /// Runs `program` to completion.
@@ -54,11 +56,13 @@ pub fn run(
         }
         Ok::<(), io::Error>(())
     });
+    let pid = child.id();
     let output = child.wait_with_output()?;
     let _ignored_broken_pipe = writer.join();
     Ok(ProcessOutput {
         stdout: output.stdout,
         stderr: output.stderr,
         code: output.status.code(),
+        pid,
     })
 }

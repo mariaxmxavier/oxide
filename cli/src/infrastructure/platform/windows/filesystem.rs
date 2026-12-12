@@ -39,11 +39,6 @@ impl FileSystem for StdFileSystem {
             .map_err(|error| io_error(path, &error))
     }
 
-    fn rename(&self, from: &Path, to: &Path) -> Result<(), FsError> {
-        ensure_parent(to)?;
-        fs::rename(from, to).map_err(|error| io_error(to, &error))
-    }
-
     fn copy(&self, from: &Path, to: &Path) -> Result<u64, FsError> {
         ensure_parent(to)?;
         fs::copy(from, to).map_err(|error| io_error(to, &error))

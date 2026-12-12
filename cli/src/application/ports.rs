@@ -11,7 +11,7 @@ pub mod state;
 
 use std::path::PathBuf;
 
-use self::download::{Archive, Downloader};
+use self::download::Downloader;
 use self::environment::Environment;
 use self::filesystem::FileSystem;
 use self::log::{Clock, InstallLog};
@@ -28,10 +28,8 @@ pub struct Ports<'a> {
     pub fs: &'a dyn FileSystem,
     /// User environment variables.
     pub env: &'a dyn Environment,
-    /// Downloads and hashes.
+    /// File hashing used to detect stale installed executables.
     pub downloader: &'a dyn Downloader,
-    /// Archive extraction.
-    pub archive: &'a dyn Archive,
     /// Terminal output.
     pub reporter: &'a dyn Reporter,
     /// JSONL installation log.

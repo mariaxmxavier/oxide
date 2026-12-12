@@ -1,11 +1,8 @@
----
-okf_version: "0.3"
-title: oxide
-description: Infrastructure for AI coding agents on native Windows; installs and verifies Sill as the Bash for Claude Code and Codex.
----
+# Oxide documentation index
 
-# oxide
-
-* [README.md](README.md) - Quick start, install layout, commands and day-to-day use.
-* [benchmark](benchmark/index.md) - Benchmark of Claude Code and Codex with and without Oxide on the sill-bash-tests suite.
-* [docs](docs/index.md) - Specification, decisions, research and TODO.
+- [Independent Brush runtime specification](docs/superpowers/specs/2026-12-11-independent-shell-runtime-design.md)
+- [Independent runtime implementation plan](docs/superpowers/plans/2026-12-11-independent-shell-runtime.md)
+- [Implementation TODO](TODO.md)
+- [Windows runtime contract, Brush verification and comparison procedure](docs/verification/windows-shell.md)
+- [Release record, toolchain evidence, product audit and comparison harness](docs/verification/release.md)
+- [Third-party notices](docs/verification/notices/THIRD_PARTY_NOTICES.md) (incomplete; see TODO.md)

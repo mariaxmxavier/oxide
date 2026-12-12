@@ -32,7 +32,7 @@ impl fmt::Display for ShellPathError {
 
 impl Error for ShellPathError {}
 
-/// An absolute path to a Sill-compatible `bash.exe` or `sh.exe`.
+/// An absolute path to a Brush-compatible `bash.exe` or `sh.exe`.
 ///
 /// The domain checks only the syntactic rules; existence and version are
 /// verified by application ports.
