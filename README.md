@@ -20,9 +20,9 @@ Or run the Rust installer directly:
 cargo run --locked -p oxide -- install
 ```
 
-The installer builds the locked workspace, including the Brush engine and the `bash` and `sh` launchers, and installs the shell files under `~/.oxide`. `oxide install --dry-run` (or `-WhatIf` through the wrapper) previews every change without writing. `oxide status` reports the installed state.
+The installer builds the locked workspace, including the Brush engine and the `bash` and `sh` launchers, installs the pinned RTK release, and installs the shell files under `~/.oxide`. `oxide install --dry-run` (or `-WhatIf` through the wrapper) previews every change without writing. `oxide status` reports the installed state.
 
-The installer manages three user environment values: `CLAUDE_CODE_GIT_BASH_PATH`, `OXIDE_TRACE_PATH`, and the user `Path`. It also writes the Codex `[windows] shell_path` in `config.toml`. Before Oxide overwrites a user environment value, it saves the prior value under `%LOCALAPPDATA%\Oxide\backups\`. Agent settings are written only through the host's documented settings. Gating every agent write on confirmed shell support, so that an absent or unsupported agent is left untouched, is still open (TODO.md). Until that item is complete, do not rely on agent configuration for a stock agent.
+The installer manages four user environment values: `CLAUDE_CODE_GIT_BASH_PATH`, `OXIDE_TRACE_PATH`, `OXIDE_RTK_PATH`, and the user `Path`. It also writes the Codex `[windows] shell_path` in `config.toml`. Before Oxide overwrites a user environment value, it saves the prior value under `%LOCALAPPDATA%\Oxide\backups\`. RTK is dispatched by the shell and does not install Claude Code or Codex hooks.
 
 ## Layout
 
@@ -31,6 +31,8 @@ The installer manages three user environment values: `CLAUDE_CODE_GIT_BASH_PATH`
 | `runtime/` | `bash` and `sh` launchers and the `oxide-brush-engine` binary, built on `brush-shell` with its bundled coreutils feature |
 | `cli/` | Installer, `status`, and `uninstall` commands, and the install layout |
 | `integrations/shell/` | `oxide-shell` helper: `verify` and `configure claude|codex` |
+| `vendor/brush-core/` | Pinned Brush core with Oxide's external-command RTK dispatch patch |
+| `dependencies/rtk/` | Immutable Windows RTK release and executable hash pin |
 | `bootstrap/windows/` | PowerShell wrappers that delegate to the CLI |
 | `docs/verification/` | Windows verification procedure, release record, product audit, and notices |
 
@@ -46,6 +48,7 @@ Installed paths:
   install.lock                  serialises mutating operations
   logs/                         invocation, session, and installer logs
 %LOCALAPPDATA%\Oxide\backups\   prior user environment values
+%LOCALAPPDATA%\Oxide\rtk\<version>\  pinned RTK executable and license notices
 ```
 
 Each runtime release is staged in its own directory. Activation is designed to follow verification, and the previously active release is to be kept until activation succeeds. Verification before activation, rollback, and recovery after interruption are open items (TODO.md).
@@ -56,6 +59,8 @@ Each runtime release is staged in its own directory. Activation is designed to f
 oxide install   [--verbose] [--force] [--dry-run] [--home <dir>] [--local-app-data <dir>]
 oxide status    [--home <dir>] [--local-app-data <dir>]
 oxide uninstall [--dry-run] [--home <dir>] [--local-app-data <dir>]
+oxide rtk install|update [--verbose] [--dry-run] [--home <dir>] [--local-app-data <dir>]
+oxide rtk status|uninstall [--dry-run] [--home <dir>] [--local-app-data <dir>]
 
 oxide-shell verify --shell <path> [--log-dir <dir>] [--no-log]
 oxide-shell configure claude --shell <path> [--dry-run] [--log-dir <dir>] [--no-log]
@@ -68,13 +73,21 @@ oxide-shell configure codex  --shell <path> [--codex-home <dir>] [--dry-run] [--
 
 `oxide-shell verify` runs the explicit `--shell` path through the Brush verification contract and does not discover agents.
 
+## RTK command-output optimization
+
+Oxide installs the Windows RTK release pinned in `dependencies/rtk/dependency.toml`. `oxide rtk status` checks it, `oxide rtk update` installs the repository's current pin, and `oxide rtk uninstall` removes only Oxide's versioned RTK files. `oxide install` installs the same pinned release automatically. Updates stage and verify the new version before changing `OXIDE_RTK_PATH`; uninstall restores the prior environment value when it still points into Oxide's managed RTK directory.
+
+The Brush external-command dispatcher sends supported standalone bare commands resolved through `PATH` through RTK when the pinned binary is available. Path-qualified commands, shell builtins and functions, unknown command roots, interactive terminal contexts, pipelines, redirections, here-documents, process substitutions and command substitutions execute the resolved program directly. `rtk` itself is never wrapped, so `rtk bypass <command> ...` remains an explicit raw-output path. Set `OXIDE_RTK=0` (also accepts `false`, `off` or `no`) for a shell process or session that needs all external commands to run raw.
+
+`rtk gain` reports output-byte savings and estimated tokens. Token totals are approximate (`bytes / 4`). With `OXIDE_TRACE_PATH` enabled, Oxide also appends command-free `external_dispatch` records with `mode` (`rtk` or `raw`), elapsed milliseconds and exit status. These durations cover the dispatched process lifetime; compare eligible commands with raw runs to estimate RTK's added latency. The records contain no command arguments, environment values or output.
+
 ## Script line endings
 
 Oxide does not convert line endings in script files. A script saved with CRLF keeps the CR before each LF, as GNU bash on Linux does. The CR is not a shell delimiter, so it stays part of the last word on each line. For example, the CRLF line `printf '[%s]\n' "$1"` passes the value `café\r` to `printf`, and the output is `[café\r]`. The runtime contract test `crlf_script_file_keeps_a_trailing_cr_in_its_final_word` asserts this for both `bash` and `sh`. Scripts that must behave the same on Linux and Windows should use LF line endings.
 
 ## Trace and logs
 
-Set `OXIDE_TRACE_PATH` to a JSONL file to enable invocation tracing. The default record policy includes only `schema_version`, `ts`, `component`, `event`, `pid`, and, for exit events, `exit_code`. Command-line arguments, environment values, and working directories are not recorded by default. The runtime contract test `concurrent_trace_has_complete_versioned_records_without_argument_or_env_values` checks that two processes appending to one file leave complete records.
+Set `OXIDE_TRACE_PATH` to a JSONL file to enable invocation tracing. Shell start/exit records include `schema_version`, `ts`, `component`, `event`, `pid`, and, for exit events, `exit_code`. External dispatch records add only `mode`, `duration_ms`, and `exit_code`. Command-line arguments, environment values, and working directories are not recorded. The runtime contract test `concurrent_trace_has_complete_versioned_records_without_argument_or_env_values` checks that concurrent appends leave complete records.
 
 - Flat shell invocations: `~/.oxide/logs/shell/oxide/invocations.jsonl`
 - Per-agent-session invocations: `~/.oxide/logs/sessions/<agent>/<session-id>/`
@@ -89,6 +102,7 @@ Claude Code and Codex are compatibility targets. Shell selection is to be verifi
 ## Upstream pins and verification
 
 - Brush is pinned by `Cargo.lock` (`brush-shell` 0.5.0). Re-check the newest published version with `cargo search brush-shell` and `cargo +stable info brush-shell` before a candidate is recorded.
+- The RTK archive and executable are pinned by `dependencies/rtk/dependency.toml`; updates install explicit manifest revisions rather than an unverified moving release.
 - Toolchain: `rust-toolchain.toml` selects the stable channel. The workspace requires Rust 1.100.
 - The standard checks are listed in [docs/verification/windows-shell.md](docs/verification/windows-shell.md): `cargo +stable fmt --all -- --check`, strict Clippy, `cargo +stable test --locked --workspace`, the release build, and the ignored Brush integration tests with `OXIDE_BRUSH_BASH` set.
 

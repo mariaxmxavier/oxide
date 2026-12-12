@@ -10,6 +10,7 @@ This list tracks the remaining work toward an independent, upstream Brush based 
 - [ ] Complete runtime contract coverage on native Windows: login modes, argv preservation, cwd/environment, stdin/stdout/stderr, redirection and pipes, UTF-8/CRLF, Unicode and spaced paths, native executable and batch launch, timed-out descendant cleanup, Make recipes through `sh.exe`, and simultaneous JSONL trace writers.
 - [x] Complete optional-agent outcomes. Verify `configured`, `unchanged`, `agent-absent`, and `unsupported` results; absent or unsupported agents must not change settings or create backups. Keep genuine probe and write errors visible.
 - [x] Complete isolated PowerShell lifecycle acceptance for install, status, `-WhatIf`, uninstall, and failure propagation. All test roots must be temporary and must not touch the real profile.
+- [x] Complete RTK integration at the Brush external-command dispatcher: pinned install/update/uninstall, raw fallback for unsafe shell contexts, no agent hooks, token-savings and overhead evidence.
 - [ ] Finish the locked third-party notice bundle. The current generator did not find license text for every package; resolve every missing notice before packaging.
 
 ## Release verification
@@ -19,6 +20,7 @@ This list tracks the remaining work toward an independent, upstream Brush based 
 - [ ] Test stock Claude Code and Codex versions in disposable profiles. Record version, executable path, shell-selection support, configuration hashes/backups, and an actual shell trace.
 - [x] Run upgrade interruption, rollback, and legacy migration fixtures; prove unrelated tools, hooks, user edits, and logs remain intact.
 - [ ] Audit product source, fixtures, configuration, help, dependency metadata, and extracted packages for retired project names, old fork/build instructions, and agent repository pins. Keep historical research clearly separate from shipped product content.
+- [x] Run RTK-specific Windows lifecycle and shell contracts from the [RTK integration amendment](docs/superpowers/plans/2026-12-11-independent-shell-runtime.md#rtk-integration-amendment--2026-12-12), including `rtk gain -p`, raw contexts, output/status passthrough, and dispatch timing.
 - [x] Confirm the newest stable Rust compiler and newest compatible published Brush release; record exact versions, lockfile hash, package hashes, and license notices for the candidate.
 - [ ] Run the documented native Windows compilation comparison with pinned shell versions, identical compiler workloads and host settings, pre-fetched dependencies, clean and incremental samples, and raw results. Published Sill results do not supply the same-workload compilation timings.
 - [x] Record release acceptance evidence against one immutable candidate revision. Do not publish or activate it without explicit authorization.

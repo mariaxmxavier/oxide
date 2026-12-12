@@ -10,7 +10,7 @@ use super::context::{Context, text};
 use super::payload::Payload;
 use super::record::{InstallRecord, TRACKED_VARIABLES, codex_homes};
 use super::transaction::{self, Transaction};
-use crate::domain::env::{CLAUDE_CODE_GIT_BASH_PATH, OXIDE_TRACE_PATH, PATH};
+use crate::domain::env::{CLAUDE_CODE_GIT_BASH_PATH, OXIDE_RTK_PATH, OXIDE_TRACE_PATH, PATH};
 use crate::domain::layout::{Layout, is_within};
 use crate::domain::outcome::StepOutcome;
 use crate::domain::plan::StepCheck;
@@ -63,8 +63,9 @@ fn active_values(
     cx: &Context<'_>,
     payload: &Payload,
     current_path: &str,
-) -> [(&'static str, String); 3] {
-    [
+) -> Result<[(&'static str, String); 4], String> {
+    let rtk_pin = crate::domain::rtk::RtkPin::embedded()?;
+    Ok([
         (
             PATH,
             desired_path(&cx.layout, current_path, &payload.bin_dir(&cx.layout)),
@@ -77,7 +78,11 @@ fn active_values(
             CLAUDE_CODE_GIT_BASH_PATH,
             payload.bash(&cx.layout).display().to_string(),
         ),
-    ]
+        (
+            OXIDE_RTK_PATH,
+            cx.layout.rtk_exe(&rtk_pin.version).display().to_string(),
+        ),
+    ])
 }
 
 /// Restores one variable after a rollback. `after` is the value the transaction set.
@@ -150,7 +155,7 @@ pub fn check_active(cx: &Context<'_>) -> Result<StepCheck, String> {
         ));
     };
     let current_path = read(cx, PATH)?.unwrap_or_default();
-    for (name, desired) in active_values(cx, &target, &current_path) {
+    for (name, desired) in active_values(cx, &target, &current_path)? {
         if read(cx, name)?.as_deref() != Some(desired.as_str()) {
             return Ok(StepCheck::Missing(format!(
                 "{name} does not name the active runtime"
@@ -172,7 +177,7 @@ pub fn activate(cx: &Context<'_>, tx: &mut Transaction<'_, '_>) -> Result<StepOu
     let current_path = read(cx, PATH)?.unwrap_or_default();
     let mut record = InstallRecord::for_release(payload.clone(), InstallRecord::load(cx)?.as_ref());
     let mut changed = Vec::new();
-    for (name, after) in active_values(cx, &payload, &current_path) {
+    for (name, after) in active_values(cx, &payload, &current_path)? {
         let before = read(cx, name)?;
         if before.as_deref() == Some(after.as_str()) {
             continue;

@@ -8,6 +8,12 @@
 use std::io::{self, Write};
 
 fn main() -> io::Result<()> {
+    if std::env::current_exe()?
+        .file_stem()
+        .is_some_and(|name| name.eq_ignore_ascii_case("rtk"))
+    {
+        return run_rtk_proxy();
+    }
     let mut arguments = std::env::args().skip(1);
     match arguments.next().as_deref() {
         Some("wait") => {
@@ -28,9 +34,43 @@ fn main() -> io::Result<()> {
             }
             Ok(())
         }
+        Some("plain") => {
+            let output = arguments.collect::<Vec<_>>().join(" ");
+            io::stdout().write_all(output.as_bytes())?;
+            Ok(())
+        }
+        Some("stdin") => {
+            io::copy(&mut io::stdin(), &mut io::stdout())?;
+            Ok(())
+        }
+        Some("stderr") => {
+            io::stderr().write_all(b"helper stderr\n")?;
+            Ok(())
+        }
+        Some("exit") => {
+            let code = arguments
+                .next()
+                .and_then(|value| value.parse::<i32>().ok())
+                .unwrap_or(1);
+            std::process::exit(code);
+        }
         _ => Err(io::Error::new(
             io::ErrorKind::InvalidInput,
             "expected `record` or `wait` as the first argument",
         )),
     }
+}
+
+fn run_rtk_proxy() -> io::Result<()> {
+    if let Some(marker) = std::env::var_os("OXIDE_RTK_MARKER") {
+        std::fs::write(marker, b"rtk\n")?;
+    }
+    let mut arguments = std::env::args_os().skip(1);
+    let executable = arguments
+        .next()
+        .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "missing wrapped executable"))?;
+    let status = std::process::Command::new(executable)
+        .args(arguments)
+        .status()?;
+    std::process::exit(status.code().unwrap_or(1));
 }

@@ -64,6 +64,24 @@ impl Layout {
         self.oxide_dir().join("pending-releases.json")
     }
 
+    /// `<local-app-data>/Oxide/rtk`, the private root for Oxide's pinned RTK releases.
+    #[must_use]
+    pub fn rtk_root(&self) -> PathBuf {
+        self.local_app_data.join("Oxide").join("rtk")
+    }
+
+    /// `<local-app-data>/Oxide/rtk/<version>`.
+    #[must_use]
+    pub fn rtk_release_dir(&self, version: &str) -> PathBuf {
+        self.rtk_root().join(version)
+    }
+
+    /// The pinned executable, separate from a user's `~/.oxide/bin/rtk.exe`.
+    #[must_use]
+    pub fn rtk_exe(&self, version: &str) -> PathBuf {
+        self.rtk_release_dir(version).join("rtk.exe")
+    }
+
     /// `<home>/.oxide/install.lock`: the lock that serialises mutating operations.
     #[must_use]
     pub fn lock_file(&self) -> PathBuf {
@@ -152,6 +170,7 @@ impl Layout {
     #[must_use]
     pub fn owns(&self, text: &str) -> bool {
         is_within(text, &self.oxide_dir())
+            || is_within(text, &self.rtk_root())
             || self.legacy_trees().iter().any(|tree| is_within(text, tree))
     }
 }
@@ -191,6 +210,7 @@ mod tests {
         let layout = layout();
         assert!(layout.owns(r"C:\Users\tester\.oxide\releases\oxide-1\bin\bash.exe"));
         assert!(layout.owns(r"c:/users/TESTER/.oxide/bin/"));
+        assert!(layout.owns(r"C:\Users\tester\AppData\Local\Oxide\rtk\1.3.0\rtk.exe"));
         assert!(!layout.owns(r"C:\Users\tester\.oxide-other\bin"));
         assert!(!layout.owns(r"C:\Program Files\Git\bin\bash.exe"));
         assert!(!layout.owns(""));

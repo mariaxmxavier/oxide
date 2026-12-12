@@ -34,6 +34,8 @@ usage:
                 [--local-app-data <dir>]
   oxide uninstall [--dry-run] [--home <dir>] [--local-app-data <dir>]
   oxide status [--home <dir>] [--local-app-data <dir>]
+  oxide rtk install|update [--verbose] [--dry-run] [--home <dir>] [--local-app-data <dir>]
+  oxide rtk status|uninstall [--dry-run] [--home <dir>] [--local-app-data <dir>]
   oxide --help
 
 options:
@@ -55,6 +57,14 @@ pub enum Command {
     Uninstall,
     /// `oxide status`: runs `check()` only.
     Status,
+    /// `oxide rtk install`: installs the release pinned in the repository.
+    RtkInstall,
+    /// `oxide rtk update`: updates to the release pinned in the repository.
+    RtkUpdate,
+    /// `oxide rtk status`: checks the pinned release.
+    RtkStatus,
+    /// `oxide rtk uninstall`: removes Oxide's pinned RTK release.
+    RtkUninstall,
 }
 
 impl Command {
@@ -65,6 +75,10 @@ impl Command {
             Command::Install => "install",
             Command::Uninstall => "uninstall",
             Command::Status => "status",
+            Command::RtkInstall => "rtk install",
+            Command::RtkUpdate => "rtk update",
+            Command::RtkStatus => "rtk status",
+            Command::RtkUninstall => "rtk uninstall",
         }
     }
 
@@ -74,6 +88,14 @@ impl Command {
             Command::Install => true,
             Command::Uninstall => matches!(flag, Flag::DryRun | Flag::Home | Flag::LocalAppData),
             Command::Status => matches!(flag, Flag::Home | Flag::LocalAppData),
+            Command::RtkInstall | Command::RtkUpdate => matches!(
+                flag,
+                Flag::Verbose | Flag::DryRun | Flag::Home | Flag::LocalAppData
+            ),
+            Command::RtkStatus => matches!(flag, Flag::Home | Flag::LocalAppData),
+            Command::RtkUninstall => {
+                matches!(flag, Flag::DryRun | Flag::Home | Flag::LocalAppData)
+            }
         }
     }
 }
@@ -150,12 +172,33 @@ pub fn parse(args: &[String]) -> Result<Invocation, UsageError> {
     }
     let Some((name, rest)) = args.split_first() else {
         return Err(UsageError(
-            "missing command: expected install, uninstall or status".to_owned(),
+            "missing command: expected install, uninstall, status or rtk".to_owned(),
         ));
     };
-    let command = parse_command(name)?;
+    let (command, rest) = if name == "rtk" {
+        let Some((subcommand, tail)) = rest.split_first() else {
+            return Err(UsageError(
+                "missing RTK command: expected install, update, status or uninstall".to_owned(),
+            ));
+        };
+        (parse_rtk_command(subcommand)?, tail)
+    } else {
+        (parse_command(name)?, rest)
+    };
     let options = parse_options(command, rest)?;
     Ok(Invocation::Run(command, options))
+}
+
+fn parse_rtk_command(name: &str) -> Result<Command, UsageError> {
+    match name {
+        "install" => Ok(Command::RtkInstall),
+        "update" => Ok(Command::RtkUpdate),
+        "status" => Ok(Command::RtkStatus),
+        "uninstall" => Ok(Command::RtkUninstall),
+        other => Err(UsageError(format!(
+            "unknown RTK command '{other}': expected install, update, status or uninstall"
+        ))),
+    }
 }
 
 fn parse_command(name: &str) -> Result<Command, UsageError> {
@@ -236,8 +279,14 @@ pub const fn exit_code(command: Command, summary: &RunSummary) -> i32 {
         return EXIT_FAILURE;
     }
     match command {
-        Command::Status if summary.planned > 0 => EXIT_FAILURE,
-        Command::Install | Command::Uninstall | Command::Status => EXIT_OK,
+        Command::Status | Command::RtkStatus if summary.planned > 0 => EXIT_FAILURE,
+        Command::Install
+        | Command::Uninstall
+        | Command::Status
+        | Command::RtkInstall
+        | Command::RtkUpdate
+        | Command::RtkStatus
+        | Command::RtkUninstall => EXIT_OK,
     }
 }
 
@@ -258,6 +307,10 @@ pub fn run(args: &[String], service: &InstallService<'_>) -> i32 {
                 Command::Install => service.install(&options),
                 Command::Uninstall => service.uninstall(&options),
                 Command::Status => service.status(&options),
+                Command::RtkInstall => service.rtk_install(&options),
+                Command::RtkUpdate => service.rtk_update(&options),
+                Command::RtkStatus => service.rtk_status(&options),
+                Command::RtkUninstall => service.rtk_uninstall(&options),
             };
             exit_code(command, &summary)
         }
@@ -265,5 +318,47 @@ pub fn run(args: &[String], service: &InstallService<'_>) -> i32 {
             let _ = writeln!(std::io::stderr(), "oxide: {error}\n\n{USAGE}");
             EXIT_USAGE
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Command, Invocation, USAGE, parse};
+
+    fn args(values: &[&str]) -> Vec<String> {
+        values.iter().map(|value| (*value).to_owned()).collect()
+    }
+
+    #[test]
+    fn parses_rtk_install_and_update_with_dry_run_and_path_overrides()
+    -> Result<(), super::UsageError> {
+        let install = parse(&args(&["rtk", "install", "--dry-run", "--home", "C:/home"]))?;
+        let update = parse(&args(&["rtk", "update", "--local-app-data=C:/local"]))?;
+        assert!(
+            matches!(install, Invocation::Run(Command::RtkInstall, options) if options.dry_run && options.home.is_some())
+        );
+        assert!(
+            matches!(update, Invocation::Run(Command::RtkUpdate, options) if options.local_app_data.is_some())
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn parses_rtk_status_and_uninstall_and_advertises_them_in_help() -> Result<(), super::UsageError>
+    {
+        let status = parse(&args(&["rtk", "status"]))?;
+        let uninstall = parse(&args(&["rtk", "uninstall", "--dry-run"]))?;
+        assert!(matches!(status, Invocation::Run(Command::RtkStatus, _)));
+        assert!(
+            matches!(uninstall, Invocation::Run(Command::RtkUninstall, options) if options.dry_run)
+        );
+        assert!(USAGE.contains("oxide rtk install|update"));
+        assert!(USAGE.contains("oxide rtk status|uninstall"));
+        Ok(())
+    }
+
+    #[test]
+    fn rejects_unknown_rtk_subcommands() {
+        assert!(parse(&args(&["rtk", "hook"])).is_err());
     }
 }

@@ -4,7 +4,7 @@ Upstream Brush is Oxide's sole shell engine. The implementation on `main` establ
 
 ## Goal and scope
 
-Oxide is a native Windows Bash distribution. Its product surface consists of the Bash-compatible shell and the utilities and lifecycle commands needed to run, install, verify and uninstall it. Claude Code and Codex are compatibility targets for the shell. Shell configuration and invocation tracing are limited to that purpose. Keep agent orchestration, provider management, unrelated hooks and standalone integrations out of the product.
+Oxide is a native Windows Bash distribution. Its product surface consists of the Bash-compatible shell and the utilities and lifecycle commands needed to run, install, verify and uninstall it. Claude Code and Codex are compatibility targets for the shell. Shell configuration and invocation tracing are limited to that purpose. Keep agent orchestration, provider management and unrelated hooks out of the product.
 
 Source and pin the interpreter directly from upstream Brush. Brush owns parsing, expansion, evaluation, builtins and shell state. Oxide owns Windows distribution, shell entry points and integration. Use Sill as behavioral prior art and as an external benchmark comparator.
 
@@ -12,7 +12,15 @@ Treat Codex like Claude Code. Users install and update each agent independently.
 
 Remove references to retired companion projects from maintained product surfaces, including source, config, fixtures, documentation, package metadata, installation output and release materials. Audit spelling and identifier variants.
 
-Retire the bundled RTK installer, dependency pin, hook provisioning and workspace member as part of the Bash-only scope. During migration, remove only registrations and files attributable to Oxide and preserve independently installed tools and user-managed hooks.
+## RTK integration amendment — 2026-12-12
+
+The later explicit Oxide RTK integration request supersedes the earlier decision in this draft to retire RTK. Install the native Windows RTK release from an immutable version and SHA-256 pin, and route eligible standalone external commands through it from Brush's external-command dispatcher. Do not install Claude Code or Codex RTK hooks; keep shell dispatch agent-agnostic.
+
+Correctness takes priority over output reduction. Preserve Brush's resolved executable, arguments, environment, working directory, standard streams, process group and exit status. Use raw execution for builtins, functions, unknown command roots, interactive terminal descriptors, pipelines, redirections, here-documents, process substitutions, command substitutions, explicit RTK bypass commands, and any context whose output is consumed by shell code. If RTK is missing or cannot start, run the resolved executable directly; never retry after RTK has started it. Provide a shell opt-out for raw execution.
+
+Keep RTK's own output-savings history and record command-free Oxide dispatch timings. Retain RTK's license files beside the installed executable. Updates select only a release recorded in the pin manifest and activate it after archive, executable hash and version verification. Uninstall only Oxide-managed RTK files and restore `OXIDE_RTK_PATH` only while it still points into Oxide's RTK directory.
+
+The first implementation patches pinned Brush core source because its external dispatcher is private and the published shell API exposes no command-proxy hook. Keep the upstream Brush version, source revision, checksum and local patch record together. The [Windows verification procedure](../../verification/windows-shell.md#rtk-external-command-dispatch) defines the required dispatch, lifecycle and metrics evidence.
 
 ## Current system
 

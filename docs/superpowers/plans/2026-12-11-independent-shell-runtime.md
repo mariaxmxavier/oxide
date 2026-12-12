@@ -16,7 +16,7 @@
 - Use Sill as behavioral prior art and as an external benchmark comparator.
 - Oxide must install and run with neither agent present.
 - Remove references to retired companion projects from maintained product surfaces, including source, config, fixtures, documentation, package metadata, installation output and release materials.
-- Retire the bundled RTK installer, dependency pin, hook provisioning and workspace member as part of the Bash-only scope.
+- Integrate pinned RTK directly at Brush external-command dispatch; do not install RTK agent hooks.
 - Preserve user settings, independently installed tools, and historical logs. Validate an isolated release before activating it.
 - Use the newest stable Rust and published upstream Brush available for the candidate. Refresh stable with `rustup toolchain install stable` and use `cargo +stable` to select it explicitly. The workspace declares Rust 1.100 and locks Brush 0.5.0. On this checkout, `rustup run stable rustc --version` reported 1.100.1 while the default `rustc` reported 1.100.0. Record the exact compiler version and locked dependency graph for each validated release.
 
@@ -37,6 +37,16 @@
 | 3 | Task 6 runs acceptance against one immutable integrated revision. | A candidate may enter release review only after acceptance. Production activation requires explicit authorization. |
 
 Implement in the existing `main` checkout, as requested. Keep worker edits within their assigned files. Workers report changed files, verification output, and unresolved findings. Candidate acceptance uses an immutable revision once the changes are committed with authorization.
+
+## RTK integration amendment — 2026-12-12
+
+The later explicit RTK request supersedes the retirement bullet from the original draft. The installer track owns the pinned RTK manifest, lifecycle commands, `OXIDE_RTK_PATH` ownership, and license files. The runtime track owns the pinned Brush core patch, safe standalone-command routing, raw fallbacks, and command-free timing records. The release-documentation track owns the RTK user guide and native Windows acceptance cases.
+
+- [ ] Derive the runtime allowlist from the pinned RTK command rules and test a supported command, unsupported command, RTK spawn failure, nonzero RTK result, `rtk bypass`, and `OXIDE_RTK=0`.
+- [ ] Prove pipeline, file redirection, here-document, process substitution, command substitution and interactive TTY contexts use the original executable unchanged and exactly once.
+- [ ] Install and verify the pinned RTK ZIP and executable hashes, `--version`, and retained Apache/BUSL notices; test update, rollback, status, override isolation and uninstall environment restoration.
+- [ ] Confirm `rtk gain` reports savings and Oxide trace records elapsed RTK/raw dispatch durations without command, environment, stdin or output data.
+- [ ] Run the complete native Windows workspace and lifecycle verification, then record remaining platform acceptance gaps.
 
 ### Task 1. Brush runtime and trace
 

@@ -76,6 +76,127 @@ impl<'a> InstallService<'a> {
         self.run(Flow::Status, options)
     }
 
+    /// Installs the release pinned in `dependencies/rtk/dependency.toml` and selects it for
+    /// the Oxide shell when the user environment is not redirected by path overrides.
+    #[must_use]
+    pub fn rtk_install(&self, options: &Options) -> RunSummary {
+        self.run_rtk(RtkOperation::Install, options)
+    }
+
+    /// Updates to the release pinned in `dependencies/rtk/dependency.toml`.
+    #[must_use]
+    pub fn rtk_update(&self, options: &Options) -> RunSummary {
+        self.run_rtk(RtkOperation::Update, options)
+    }
+
+    /// Checks the installed pinned RTK release without changing the machine.
+    #[must_use]
+    pub fn rtk_status(&self, options: &Options) -> RunSummary {
+        self.run_rtk(RtkOperation::Status, options)
+    }
+
+    /// Removes only Oxide's RTK files and restores `OXIDE_RTK_PATH` when it still points into
+    /// the managed RTK directory.
+    #[must_use]
+    pub fn rtk_uninstall(&self, options: &Options) -> RunSummary {
+        self.run_rtk(RtkOperation::Uninstall, options)
+    }
+
+    fn run_rtk(&self, operation: RtkOperation, options: &Options) -> RunSummary {
+        let id = match operation {
+            RtkOperation::Install | RtkOperation::Update | RtkOperation::Status => StepId::Rtk,
+            RtkOperation::Uninstall => StepId::UninstallRtk,
+        };
+        let label = StepLabel {
+            number: 1,
+            total: 1,
+            id,
+        };
+        let cx = match Context::new(&self.ports, options) {
+            Ok(cx) => cx,
+            Err(message) => return self.fail_early(label, message),
+        };
+        let mutating = !matches!(operation, RtkOperation::Status) && !options.dry_run;
+        let _lock = if mutating {
+            match self.ports.state.lock(&cx.layout.oxide_dir()) {
+                Ok(lock) => Some(lock),
+                Err(error) => {
+                    return self.fail_early(
+                        label,
+                        format!("cannot take the installation lock ({error})"),
+                    );
+                }
+            }
+        } else {
+            None
+        };
+        self.ports.reporter.header(&Header {
+            title: format!("Oxide RTK: {}", operation.name()),
+            rows: vec![
+                ("home".to_owned(), cx.layout.home.display().to_string()),
+                (
+                    "local data".to_owned(),
+                    cx.layout.local_app_data.display().to_string(),
+                ),
+            ],
+        });
+        if options.verbose {
+            self.ports.reporter.step_started(&label);
+        }
+        let outcome = match operation {
+            RtkOperation::Status => {
+                let check = steps::rtk::status_check(&cx).unwrap_or_else(StepCheck::Missing);
+                match check {
+                    StepCheck::Satisfied => StepOutcome::Ok("satisfied".to_owned()),
+                    StepCheck::Missing(reason) => {
+                        StepOutcome::Planned(format!("missing: {reason}"))
+                    }
+                }
+            }
+            RtkOperation::Uninstall if options.dry_run => Self::dry_run_outcome(&cx, id),
+            RtkOperation::Uninstall => steps::rtk::uninstall(&cx, !options.has_overrides())
+                .unwrap_or_else(StepOutcome::Failed),
+            RtkOperation::Install | RtkOperation::Update if options.dry_run => {
+                Self::dry_run_outcome(&cx, id)
+            }
+            RtkOperation::Install | RtkOperation::Update => match steps::rtk::install(&cx) {
+                Err(message) => StepOutcome::Failed(message),
+                Ok(outcome) if options.has_overrides() => outcome,
+                Ok(outcome) => {
+                    let activated = (|| {
+                        let mut tx =
+                            crate::application::steps::transaction::Transaction::open(&cx)?;
+                        steps::rtk::activate(&cx, &mut tx)?;
+                        crate::application::steps::transaction::commit(&cx)?;
+                        Ok::<(), String>(())
+                    })();
+                    match activated {
+                        Ok(()) => outcome,
+                        Err(message) => {
+                            if let Err(rollback) = transaction::rollback(&cx) {
+                                self.ports.reporter.message(&format!(
+                                    "RTK activation rollback failed: {rollback}"
+                                ));
+                            }
+                            StepOutcome::Failed(message)
+                        }
+                    }
+                }
+            },
+        };
+        let mut summary = RunSummary::default();
+        count(&mut summary, &outcome);
+        if matches!(outcome, StepOutcome::Failed(_)) {
+            summary.failure = Some((label, outcome.text().to_owned()));
+        }
+        self.ports.reporter.step_finished(&label, &outcome);
+        if mutating {
+            self.record(&cx, id, &outcome);
+        }
+        self.ports.reporter.summary(&summary);
+        summary
+    }
+
     /// Shared loop for all three flows.
     fn run(&self, flow: Flow, options: &Options) -> RunSummary {
         let reporter = self.ports.reporter;
@@ -259,6 +380,25 @@ impl<'a> InstallService<'a> {
         };
         if let Err(error) = self.ports.log.append(&record) {
             self.ports.reporter.message(&format!("warn: {error}"));
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum RtkOperation {
+    Install,
+    Update,
+    Status,
+    Uninstall,
+}
+
+impl RtkOperation {
+    const fn name(self) -> &'static str {
+        match self {
+            Self::Install => "install",
+            Self::Update => "update",
+            Self::Status => "status",
+            Self::Uninstall => "uninstall",
         }
     }
 }

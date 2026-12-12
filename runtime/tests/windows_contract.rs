@@ -43,6 +43,8 @@ impl Fixture {
             .env_remove("ENV")
             .env_remove("POSIXLY_CORRECT")
             .env_remove("OXIDE_TRACE_PATH")
+            .env_remove("OXIDE_RTK_PATH")
+            .env_remove("OXIDE_RTK")
             .env_remove("OXIDE_PARENT_SESSION_ID")
             .env_remove("OXIDE_AGENT_PATH")
             .env_remove("OXIDE_CONTRACT_ENV")
@@ -72,6 +74,62 @@ impl Fixture {
 impl Drop for Fixture {
     fn drop(&mut self) {
         let _ = fs::remove_dir_all(&self.0);
+    }
+}
+
+struct RtkHarness {
+    fixture: Fixture,
+    rtk: PathBuf,
+    marker: PathBuf,
+    trace: PathBuf,
+}
+
+impl RtkHarness {
+    fn new() -> Result<Self, Box<dyn Error>> {
+        let fixture = Fixture::new()?;
+        fixture.native_executable()?;
+        let helper = fixture.0.join("native café.exe");
+        let rtk = fixture.0.join("rtk.exe");
+        fs::copy(&helper, fixture.0.join("git.exe"))?;
+        fs::copy(&helper, fixture.0.join("unknown-tool.exe"))?;
+        fs::copy(&helper, &rtk)?;
+        Ok(Self {
+            marker: fixture.0.join("rtk-called.txt"),
+            trace: fixture.0.join("logs").join("dispatch.jsonl"),
+            fixture,
+            rtk,
+        })
+    }
+
+    fn command(&self, script: &str) -> Command {
+        let mut command = self.fixture.command(BASH);
+        command
+            .env("PATH", &self.fixture.0)
+            .env("OXIDE_RTK_PATH", &self.rtk)
+            .env("OXIDE_RTK_MARKER", &self.marker)
+            .env("OXIDE_TRACE_PATH", &self.trace)
+            .args(["-c", script]);
+        command
+    }
+
+    fn modes(&self) -> Result<Vec<String>, Box<dyn Error>> {
+        Ok(trace_records(&self.trace)?
+            .into_iter()
+            .filter(|record| record["event"] == "external_dispatch")
+            .filter_map(|record| record["mode"].as_str().map(str::to_owned))
+            .collect())
+    }
+
+    fn assert_metrics_are_private(&self) -> TestResult {
+        for record in trace_records(&self.trace)?
+            .iter()
+            .filter(|record| record["event"] == "external_dispatch")
+        {
+            assert!(record.get("command").is_none());
+            assert!(record.get("output").is_none());
+            assert!(record["duration_ms"].as_u64().is_some());
+        }
+        Ok(())
     }
 }
 
@@ -266,6 +324,213 @@ fn native_program_receives_exact_argv_cwd_and_environment() -> TestResult {
         ]
     );
     assert_eq!(output.stderr, b"");
+    Ok(())
+}
+
+#[test]
+fn rtk_wraps_standalone_commands_and_preserves_process_contract() -> TestResult {
+    let harness = RtkHarness::new()?;
+    let fixture = &harness.fixture;
+    let marker = &harness.marker;
+
+    let standalone = harness
+        .command("git record standalone")
+        .env("OXIDE_CONTRACT_ENV", "kept environment")
+        .output()?;
+    assert_status(&standalone, 0);
+    assert_eq!(
+        nul_fields(&standalone.stdout)?,
+        [
+            fixture.0.to_string_lossy().as_ref(),
+            "kept environment",
+            "standalone",
+            ""
+        ]
+    );
+    assert_eq!(fs::read(marker)?, b"rtk\n");
+
+    fs::remove_file(marker)?;
+    let exit_passthrough = harness.command("git exit 23").output()?;
+    assert_status(&exit_passthrough, 23);
+    assert_eq!(fs::read(marker)?, b"rtk\n");
+
+    let stderr = harness.command("git stderr").output()?;
+    assert_status(&stderr, 0);
+    assert_eq!(stderr.stderr, b"helper stderr\n");
+    assert_eq!(fs::read(marker)?, b"rtk\n");
+
+    fs::remove_file(marker)?;
+    let mut stdin_command = harness
+        .command("git stdin")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()?;
+    stdin_command
+        .stdin
+        .take()
+        .ok_or_else(|| io::Error::other("missing shell stdin"))?
+        .write_all(b"stdin payload")?;
+    let stdin_output = stdin_command.wait_with_output()?;
+    assert_status(&stdin_output, 0);
+    assert_eq!(stdin_output.stdout, b"stdin payload");
+    assert_eq!(fs::read(marker)?, b"rtk\n");
+
+    let modes = harness.modes()?;
+    assert_eq!(modes.iter().filter(|mode| **mode == "rtk").count(), 4);
+    assert_eq!(modes.iter().filter(|mode| **mode == "raw").count(), 0);
+    harness.assert_metrics_are_private()?;
+    Ok(())
+}
+
+#[test]
+fn rtk_keeps_semantic_io_contexts_raw() -> TestResult {
+    let harness = RtkHarness::new()?;
+    let fixture = &harness.fixture;
+    let marker = &harness.marker;
+
+    let pipeline = harness.command("git record pipeline | cat").output()?;
+    assert_status(&pipeline, 0);
+    assert_eq!(
+        nul_fields(&pipeline.stdout)?,
+        [fixture.0.to_string_lossy().as_ref(), "", "pipeline", ""]
+    );
+    assert!(!marker.exists(), "pipeline stage was sent through RTK");
+
+    let redirected = harness
+        .command("git record redirected > output.txt")
+        .output()?;
+    assert_status(&redirected, 0);
+    assert_eq!(redirected.stdout, b"");
+    assert_eq!(
+        nul_fields(&fs::read(fixture.0.join("output.txt"))?)?,
+        [fixture.0.to_string_lossy().as_ref(), "", "redirected", ""]
+    );
+    assert!(!marker.exists(), "redirected command was sent through RTK");
+
+    fs::write(fixture.0.join("input.txt"), b"explicit stdin payload")?;
+    let redirected_stdin = harness.command("git stdin < input.txt").output()?;
+    assert_status(&redirected_stdin, 0);
+    assert_eq!(redirected_stdin.stdout, b"explicit stdin payload");
+    assert!(
+        !marker.exists(),
+        "stdin-redirection command was sent through RTK"
+    );
+
+    let redirected_stderr = harness.command("git stderr 2> stderr.txt").output()?;
+    assert_status(&redirected_stderr, 0);
+    assert_eq!(redirected_stderr.stderr, b"");
+    assert_eq!(fs::read(fixture.0.join("stderr.txt"))?, b"helper stderr\n");
+    assert!(
+        !marker.exists(),
+        "stderr-redirection command was sent through RTK"
+    );
+
+    let here_document = harness
+        .command("git stdin <<'EOF'\nhere document\nEOF")
+        .output()?;
+    assert_status(&here_document, 0);
+    assert_eq!(here_document.stdout, b"here document\n");
+    assert!(
+        !marker.exists(),
+        "here-document command was sent through RTK"
+    );
+
+    let substitution = harness
+        .command("value=$(git plain substituted); printf '%s' \"$value\"")
+        .output()?;
+    assert_status(&substitution, 0);
+    assert_eq!(substitution.stdout, b"substituted");
+    assert!(
+        !marker.exists(),
+        "command substitution was sent through RTK"
+    );
+
+    let process_substitution = harness
+        .command("read value < <(git plain process-substituted); printf '%s' \"$value\"")
+        .output()?;
+    assert_status(&process_substitution, 0);
+    assert_eq!(process_substitution.stdout, b"process-substituted");
+    assert!(
+        !marker.exists(),
+        "process substitution command was sent through RTK"
+    );
+    Ok(())
+}
+
+#[test]
+fn rtk_falls_back_raw_for_opt_out_missing_path_and_unknown_commands() -> TestResult {
+    let harness = RtkHarness::new()?;
+    let fixture = &harness.fixture;
+    let marker = &harness.marker;
+
+    let raw_opt_out = harness
+        .command("git record raw")
+        .env("OXIDE_RTK", "0")
+        .output()?;
+    assert_status(&raw_opt_out, 0);
+    assert!(!marker.exists(), "OXIDE_RTK=0 did not bypass RTK");
+
+    let missing_path = fixture.0.join("missing-rtk.exe");
+    let missing_rtk = harness
+        .command("git record missing")
+        .env("OXIDE_RTK_PATH", &missing_path)
+        .output()?;
+    assert_status(&missing_rtk, 0);
+    assert_eq!(
+        nul_fields(&missing_rtk.stdout)?,
+        [fixture.0.to_string_lossy().as_ref(), "", "missing", ""]
+    );
+    assert!(
+        !marker.exists(),
+        "missing RTK path did not fall back to raw"
+    );
+
+    let unstartable_path = fixture.0.join("unstartable-rtk.exe");
+    fs::write(&unstartable_path, b"not a Windows executable")?;
+    let unstartable_rtk = harness
+        .command("git record unstartable")
+        .env("OXIDE_RTK_PATH", &unstartable_path)
+        .output()?;
+    assert_status(&unstartable_rtk, 0);
+    assert_eq!(
+        nul_fields(&unstartable_rtk.stdout)?,
+        [fixture.0.to_string_lossy().as_ref(), "", "unstartable", ""]
+    );
+    assert!(
+        !marker.exists(),
+        "an unstartable RTK executable did not fall back to raw"
+    );
+
+    let unsupported = harness
+        .command("unknown-tool.exe record unsupported")
+        .output()?;
+    assert_status(&unsupported, 0);
+    assert_eq!(
+        nul_fields(&unsupported.stdout)?,
+        [fixture.0.to_string_lossy().as_ref(), "", "unsupported", ""]
+    );
+    assert!(!marker.exists(), "unsupported command was sent through RTK");
+
+    let explicit_path = format!(
+        "\"{}\" record explicit-path",
+        fixture.0.join("git.exe").display()
+    );
+    let path_qualified = harness.command(&explicit_path).output()?;
+    assert_status(&path_qualified, 0);
+    assert_eq!(
+        nul_fields(&path_qualified.stdout)?,
+        [
+            fixture.0.to_string_lossy().as_ref(),
+            "",
+            "explicit-path",
+            ""
+        ]
+    );
+    assert!(
+        !marker.exists(),
+        "path-qualified command was sent through RTK"
+    );
     Ok(())
 }
 
@@ -479,9 +744,14 @@ fn concurrent_trace_has_complete_versioned_records_without_argument_or_env_value
     let contents = fs::read_to_string(&trace)?;
     assert!(contents.ends_with('\n'));
     let records = trace_records(&trace)?;
-    assert_eq!(records.len(), 4);
-    assert_eq!(records[0]["event"], "start");
-    assert_eq!(records[1]["event"], "start");
+    assert_eq!(records.len(), 6);
+    assert_eq!(
+        records
+            .iter()
+            .filter(|record| record["event"] == "start")
+            .count(),
+        2
+    );
     for (process, code) in [(first, 13), (second, 29)] {
         let invocation: Vec<_> = records
             .iter()
@@ -497,6 +767,16 @@ fn concurrent_trace_has_complete_versioned_records_without_argument_or_env_value
             assert!(record["ts"].is_string());
             assert_eq!(record.as_object().map(serde_json::Map::len), Some(fields));
         }
+    }
+    let dispatches: Vec<_> = records
+        .iter()
+        .filter(|record| record["event"] == "external_dispatch")
+        .collect();
+    assert_eq!(dispatches.len(), 2);
+    for record in dispatches {
+        assert_eq!(record["mode"], "raw");
+        assert_eq!(record.as_object().map(serde_json::Map::len), Some(8));
+        assert!(record["duration_ms"].as_u64().is_some());
     }
     assert!(!contents.contains("unsaved argument value"));
     assert!(!contents.contains("unsaved environment value"));

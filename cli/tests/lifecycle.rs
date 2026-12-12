@@ -31,9 +31,10 @@ use oxide::application::ports::runner::{CommandSpec, RunError, Runner};
 use oxide::application::ports::state::{InstallLock, Scratch, StateStore};
 use oxide::application::services::install::InstallService;
 use oxide::application::steps::record::InstallRecord;
-use oxide::domain::env::{CLAUDE_CODE_GIT_BASH_PATH, OXIDE_TRACE_PATH, PATH};
+use oxide::domain::env::{CLAUDE_CODE_GIT_BASH_PATH, OXIDE_RTK_PATH, OXIDE_TRACE_PATH, PATH};
 use oxide::domain::options::Options;
 use oxide::domain::outcome::{RunSummary, StepOutcome};
+use oxide::domain::rtk::RtkPin;
 use oxide::domain::step::StepLabel;
 use oxide::infrastructure::log::JsonlInstallLog;
 use oxide::infrastructure::platform::windows::filesystem::StdFileSystem;
@@ -85,6 +86,8 @@ struct World {
     crash_env_set: RefCell<Option<String>>,
     fail_published_verify: Cell<bool>,
     edit_during_staging: RefCell<Option<PathBuf>>,
+    rtk_downloads: Cell<usize>,
+    fail_rtk_checksum: Cell<bool>,
 }
 
 impl World {
@@ -114,6 +117,8 @@ impl World {
             crash_env_set: RefCell::new(None),
             fail_published_verify: Cell::new(false),
             edit_during_staging: RefCell::new(None),
+            rtk_downloads: Cell::new(0),
+            fail_rtk_checksum: Cell::new(false),
         }
     }
 
@@ -240,6 +245,55 @@ impl Runner for World {
         if spec.program == "cargo" {
             return Ok(self.cargo_exit.get());
         }
+        if spec.program == "curl.exe" {
+            self.rtk_downloads.set(self.rtk_downloads.get() + 1);
+            let output = spec
+                .args
+                .windows(2)
+                .find(|pair| pair[0] == "--output")
+                .map(|pair| PathBuf::from(&pair[1]))
+                .ok_or_else(|| RunError::Spawn {
+                    program: spec.program.clone(),
+                    reason: "missing output path".to_owned(),
+                })?;
+            fs::write(output, b"fixture rtk archive").map_err(|error| RunError::Spawn {
+                program: spec.program.clone(),
+                reason: error.to_string(),
+            })?;
+            return Ok(0);
+        }
+        if spec.program == "tar.exe" {
+            let destination = spec
+                .args
+                .windows(2)
+                .find(|pair| pair[0] == "-C")
+                .map(|pair| PathBuf::from(&pair[1]))
+                .ok_or_else(|| RunError::Spawn {
+                    program: spec.program.clone(),
+                    reason: "missing extraction path".to_owned(),
+                })?;
+            fs::write(destination.join("rtk.exe"), b"fixture rtk exe").map_err(|error| {
+                RunError::Spawn {
+                    program: spec.program.clone(),
+                    reason: error.to_string(),
+                }
+            })?;
+            for license in ["LICENSE", "LICENSE-ENGINE"] {
+                fs::write(destination.join(license), format!("{license} fixture")).map_err(
+                    |error| RunError::Spawn {
+                        program: spec.program.clone(),
+                        reason: error.to_string(),
+                    },
+                )?;
+            }
+            return Ok(0);
+        }
+        if spec.program.ends_with("rtk.exe")
+            && spec.args.first().is_some_and(|arg| arg == "--version")
+        {
+            on_line("rtk 1.3.0");
+            return Ok(0);
+        }
         if !spec.program.ends_with("oxide-shell.exe") {
             return Ok(0);
         }
@@ -314,6 +368,41 @@ impl Environment for World {
 
 impl Downloader for World {
     fn sha256(&self, path: &Path) -> Result<String, ToolError> {
+        if path
+            .file_name()
+            .is_some_and(|name| name == "rtk-x86_64-pc-windows-msvc.zip")
+        {
+            let pin = RtkPin::embedded().map_err(|reason| ToolError {
+                tool: "certutil.exe",
+                reason,
+            })?;
+            return Ok(if self.fail_rtk_checksum.get() {
+                "00".repeat(32)
+            } else {
+                pin.sha256
+            });
+        }
+        if path.file_name().is_some_and(|name| name == "rtk.exe") {
+            let pin = RtkPin::embedded().map_err(|reason| ToolError {
+                tool: "certutil.exe",
+                reason,
+            })?;
+            return Ok(pin.exe_sha256);
+        }
+        if path
+            .file_name()
+            .is_some_and(|name| name == "LICENSE" || name == "LICENSE-ENGINE")
+        {
+            let pin = RtkPin::embedded().map_err(|reason| ToolError {
+                tool: "certutil.exe",
+                reason,
+            })?;
+            return Ok(if path.file_name().is_some_and(|name| name == "LICENSE") {
+                pin.license_sha256
+            } else {
+                pin.engine_license_sha256
+            });
+        }
         let bytes = fs::read(path).map_err(|error| ToolError {
             tool: "certutil.exe",
             reason: error.to_string(),
@@ -777,6 +866,194 @@ fn fresh_install_activates_a_verified_release_and_a_repeat_is_a_no_op() -> TestR
     ensure(
         without_logs(tree(&rig.home.join(".oxide"))?) == before,
         "a repeated install changed the installation tree",
+    )
+}
+
+#[test]
+fn rtk_install_update_and_uninstall_follow_the_embedded_pin_and_preserve_bystanders() -> TestResult
+{
+    let rig = Rig::new()?;
+    let pin = RtkPin::embedded().map_err(io::Error::other)?;
+    rig.world.user_env.borrow_mut().insert(
+        OXIDE_RTK_PATH.to_owned(),
+        r"C:\tools\user-rtk.exe".to_owned(),
+    );
+    let independent = rig.home.join(".oxide").join("bin").join("rtk.exe");
+    fs::create_dir_all(independent.parent().ok_or("no parent")?)?;
+    fs::write(&independent, "independent RTK")?;
+
+    let installed = rig.service().rtk_install(&Options::default());
+    ensure_no_failure(&installed)?;
+    let exe = rig
+        .local_app_data
+        .join("Oxide")
+        .join("rtk")
+        .join(&pin.version)
+        .join("rtk.exe");
+    ensure(exe.is_file(), "pinned RTK executable was not installed")?;
+    ensure(
+        rig.env().get(OXIDE_RTK_PATH) == Some(&exe.display().to_string()),
+        "RTK environment path does not name the pinned executable",
+    )?;
+    ensure(
+        fs::read(
+            exe.parent()
+                .ok_or("no RTK release directory")?
+                .join("LICENSE-ENGINE"),
+        )?
+        .starts_with(b"LICENSE-ENGINE"),
+        "RTK engine license was not retained",
+    )?;
+    ensure(
+        rig.world.rtk_downloads.get() == 1,
+        "install did not download exactly once",
+    )?;
+
+    let before = fs::read(&exe)?;
+    ensure_no_failure(&rig.service().rtk_update(&Options::default()))?;
+    ensure(
+        rig.world.rtk_downloads.get() == 1,
+        "same-pin update downloaded again",
+    )?;
+    ensure(
+        fs::read(&exe)? == before,
+        "same-pin update replaced the installed binary",
+    )?;
+    ensure_no_failure(&rig.service().rtk_status(&Options::default()))?;
+
+    ensure_no_failure(&rig.service().rtk_uninstall(&Options::default()))?;
+    ensure(
+        rig.env().get(OXIDE_RTK_PATH).map(String::as_str) == Some(r"C:\tools\user-rtk.exe"),
+        "RTK uninstall did not restore the previous environment value",
+    )?;
+    ensure(!exe.exists(), "RTK release remained after uninstall")?;
+    ensure(
+        fs::read_to_string(&independent)? == "independent RTK",
+        "RTK uninstall removed the unrelated .oxide/bin executable",
+    )
+}
+
+#[test]
+fn rtk_rejects_a_bad_archive_before_publish_or_environment_activation() -> TestResult {
+    let rig = Rig::new()?;
+    rig.world.fail_rtk_checksum.set(true);
+    let summary = rig.service().rtk_install(&Options::default());
+    ensure_failed_at(&summary, "rtk")?;
+    let pin = RtkPin::embedded().map_err(io::Error::other)?;
+    ensure(
+        !rig.local_app_data
+            .join("Oxide")
+            .join("rtk")
+            .join(pin.version)
+            .exists(),
+        "an unverified RTK release was published",
+    )?;
+    ensure(
+        !rig.env().contains_key(OXIDE_RTK_PATH),
+        "an unverified RTK path was activated",
+    )
+}
+
+#[test]
+fn rtk_status_reports_when_a_required_license_file_is_missing() -> TestResult {
+    let rig = Rig::new()?;
+    ensure_no_failure(&rig.service().rtk_install(&Options::default()))?;
+    let pin = RtkPin::embedded().map_err(io::Error::other)?;
+    let license = rig
+        .local_app_data
+        .join("Oxide")
+        .join("rtk")
+        .join(pin.version)
+        .join("LICENSE-ENGINE");
+    fs::remove_file(&license)?;
+    let status = rig.service().rtk_status(&Options::default());
+    ensure(
+        status.planned == 1,
+        "RTK status accepted a release without its engine license",
+    )
+}
+
+#[test]
+fn rtk_uninstall_with_overrides_does_not_write_the_user_environment() -> TestResult {
+    let rig = Rig::new()?;
+    ensure_no_failure(&rig.service().rtk_install(&Options::default()))?;
+    let selected = rig
+        .env()
+        .get(OXIDE_RTK_PATH)
+        .cloned()
+        .ok_or("RTK path missing")?;
+    ensure_no_failure(&rig.service().rtk_uninstall(&rig.overrides()))?;
+    ensure(
+        rig.env().get(OXIDE_RTK_PATH) == Some(&selected),
+        "override uninstall changed the user RTK path",
+    )?;
+    ensure(
+        !rig.local_app_data.join("Oxide").join("rtk").exists(),
+        "override uninstall did not remove its redirected RTK tree",
+    )
+}
+
+#[test]
+fn standalone_rtk_install_then_full_lifecycle_restores_the_original_external_path() -> TestResult {
+    let rig = Rig::new()?;
+    let independent = rig.home.join(".oxide").join("bin").join("rtk.exe");
+    fs::create_dir_all(independent.parent().ok_or("no parent")?)?;
+    fs::write(&independent, "independent RTK")?;
+    let external = independent.display().to_string();
+    rig.world
+        .user_env
+        .borrow_mut()
+        .insert(OXIDE_RTK_PATH.to_owned(), external.clone());
+    ensure_no_failure(&rig.service().rtk_install(&Options::default()))?;
+    ensure_no_failure(&rig.install(&Options::default()))?;
+    ensure(
+        rig.env().get(OXIDE_RTK_PATH).is_some_and(|value| {
+            value.starts_with(
+                &rig.local_app_data
+                    .join("Oxide")
+                    .join("rtk")
+                    .display()
+                    .to_string(),
+            )
+        }),
+        "full install did not keep the pinned RTK selected",
+    )?;
+    ensure_no_failure(&rig.uninstall(&Options::default()))?;
+    ensure(
+        rig.env().get(OXIDE_RTK_PATH) == Some(&external),
+        format!(
+            "full uninstall did not restore the external RTK path saved by standalone install: {:?}",
+            rig.env().get(OXIDE_RTK_PATH)
+        ),
+    )?;
+    ensure(
+        fs::read_to_string(independent)? == "independent RTK",
+        "full RTK lifecycle modified the independent .oxide/bin/rtk.exe",
+    )
+}
+
+#[test]
+fn rtk_uninstall_clears_an_unrecorded_stale_owned_environment_path_with_a_warning() -> TestResult {
+    let rig = Rig::new()?;
+    let stale = rig
+        .local_app_data
+        .join("Oxide")
+        .join("rtk")
+        .join("1.3.0")
+        .join("rtk.exe");
+    rig.world
+        .user_env
+        .borrow_mut()
+        .insert(OXIDE_RTK_PATH.to_owned(), stale.display().to_string());
+    let summary = rig.service().rtk_uninstall(&Options::default());
+    ensure_no_failure(&summary)?;
+    ensure(
+        summary.warnings == 1,
+        "stale path cleanup was not reported as a warning",
+    )?;
+    ensure(
+        !rig.env().contains_key(OXIDE_RTK_PATH),
+        "stale owned OXIDE_RTK_PATH was not cleared",
     )
 }
 

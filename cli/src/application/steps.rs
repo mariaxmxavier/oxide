@@ -13,6 +13,7 @@ pub mod oxide;
 pub mod payload;
 pub mod pending;
 pub mod record;
+pub mod rtk;
 pub mod transaction;
 
 use crate::domain::outcome::StepOutcome;
@@ -41,6 +42,7 @@ pub fn check(cx: &Context<'_>, id: StepId) -> StepCheck {
         StepId::StageRuntime => oxide::stage_check(cx),
         StepId::RecordInstall => oxide::record_check(cx),
         StepId::PublishHelper => oxide::helper_check(cx),
+        StepId::Rtk => rtk::check(cx),
         StepId::ConfigureClaude => agents::check(cx, Agent::Claude),
         StepId::ConfigureCodex => agents::check(cx, Agent::Codex),
         StepId::UserEnv => env::check_active(cx),
@@ -49,6 +51,7 @@ pub fn check(cx: &Context<'_>, id: StepId) -> StepCheck {
         StepId::RetireLegacy => legacy::check(cx),
         StepId::UninstallEnv => env::check_uninstall(cx),
         StepId::UninstallAgents => agents::uninstall_check(cx),
+        StepId::UninstallRtk => rtk::uninstall_check(cx),
         StepId::UninstallRelease => oxide::release_uninstall_check(cx),
     };
     result.unwrap_or_else(StepCheck::Missing)
@@ -63,6 +66,7 @@ pub fn apply(cx: &Context<'_>, id: StepId) -> StepOutcome {
         StepId::StageRuntime => with_transaction(cx, |tx| oxide::stage(cx, tx)),
         StepId::RecordInstall => with_transaction(cx, |tx| oxide::record(cx, tx)),
         StepId::PublishHelper => with_transaction(cx, |tx| oxide::publish_helper(cx, tx)),
+        StepId::Rtk => rtk::install(cx),
         StepId::ConfigureClaude => {
             with_transaction(cx, |tx| agents::configure(cx, tx, Agent::Claude))
         }
@@ -75,6 +79,7 @@ pub fn apply(cx: &Context<'_>, id: StepId) -> StepOutcome {
         StepId::RetireLegacy => legacy::retire(cx),
         StepId::UninstallEnv => env::uninstall(cx),
         StepId::UninstallAgents => agents::uninstall(cx),
+        StepId::UninstallRtk => rtk::uninstall(cx, !cx.options.has_overrides()),
         StepId::UninstallRelease => oxide::release_uninstall(cx),
     };
     result.unwrap_or_else(StepOutcome::Failed)

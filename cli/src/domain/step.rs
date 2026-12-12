@@ -20,7 +20,9 @@ pub enum StepId {
     ConfigureClaude,
     /// Writes the Codex `[windows] shell_path` with `oxide-shell configure codex`.
     ConfigureCodex,
-    /// Activates the runtime: user PATH, `OXIDE_TRACE_PATH` and `CLAUDE_CODE_GIT_BASH_PATH`.
+    /// Installs the release pinned in `dependencies/rtk/dependency.toml`.
+    Rtk,
+    /// Activates the runtime and the pinned RTK path in the user environment.
     UserEnv,
     /// Runs `oxide-shell verify` against the active shell.
     Verify,
@@ -32,13 +34,15 @@ pub enum StepId {
     UninstallEnv,
     /// Removes Oxide-owned shell selection and hook registrations from agent settings.
     UninstallAgents,
+    /// Removes only releases installed under `%LOCALAPPDATA%/Oxide/rtk`.
+    UninstallRtk,
     /// Removes the active release files, the hook helper and the install record.
     UninstallRelease,
 }
 
 impl StepId {
     /// Install steps in execution order.
-    pub const INSTALL_ORDER: [StepId; 11] = [
+    pub const INSTALL_ORDER: [StepId; 12] = [
         StepId::Recover,
         StepId::LogLayout,
         StepId::StageRuntime,
@@ -46,6 +50,7 @@ impl StepId {
         StepId::PublishHelper,
         StepId::ConfigureClaude,
         StepId::ConfigureCodex,
+        StepId::Rtk,
         StepId::UserEnv,
         StepId::Verify,
         StepId::Commit,
@@ -53,8 +58,9 @@ impl StepId {
     ];
 
     /// Uninstall steps in execution order.
-    pub const UNINSTALL_ORDER: [StepId; 5] = [
+    pub const UNINSTALL_ORDER: [StepId; 6] = [
         StepId::Recover,
+        StepId::UninstallRtk,
         StepId::UninstallEnv,
         StepId::UninstallAgents,
         StepId::UninstallRelease,
@@ -72,12 +78,14 @@ impl StepId {
             StepId::PublishHelper => "publish-helper",
             StepId::ConfigureClaude => "configure-claude",
             StepId::ConfigureCodex => "configure-codex",
+            StepId::Rtk => "rtk",
             StepId::UserEnv => "user-env",
             StepId::Verify => "verify",
             StepId::Commit => "commit",
             StepId::RetireLegacy => "retire-legacy",
             StepId::UninstallEnv => "uninstall-env",
             StepId::UninstallAgents => "uninstall-agents",
+            StepId::UninstallRtk => "uninstall-rtk",
             StepId::UninstallRelease => "uninstall-release",
         }
     }
@@ -93,12 +101,14 @@ impl StepId {
             StepId::PublishHelper => "publish oxide-shell hook",
             StepId::ConfigureClaude => "configure Claude shell",
             StepId::ConfigureCodex => "configure Codex shell",
+            StepId::Rtk => "install pinned RTK",
             StepId::UserEnv => "activate user environment",
             StepId::Verify => "verify shell",
             StepId::Commit => "commit install",
             StepId::RetireLegacy => "retire legacy assets",
             StepId::UninstallEnv => "restore user environment",
             StepId::UninstallAgents => "remove agent registrations",
+            StepId::UninstallRtk => "remove pinned RTK",
             StepId::UninstallRelease => "remove runtime release",
         }
     }
