@@ -301,3 +301,88 @@ if (@($rows | Where-Object { -not $_.Success }).Count -gt 0) {
 | Migration and interruption fixtures | Not run | Pending Task 3 |
 | Benchmark with candidate revision | Not run; open by user decision | Sill is not downloaded or run |
 | Release or activation authorization | Not requested | Requires explicit authorization after review of the exact revision |
+
+## 5. Evidence for candidate revision 713daf9 (2026-12-12)
+
+Candidate: commit `713daf9fadf3731541ae39a6d909dc1806feb1052deb6dd50734bd640cc41f41` on the local branch `oxide/independent-runtime-verification` (not pushed). This section records values against that commit. Sections 1 to 4 describe the earlier working tree and are kept for history. Acceptance is still **not** granted; the open items are listed in `TODO.md`.
+
+### 5.1 Gates (cargo +stable, `--locked`)
+
+| Gate | Command | Result |
+| --- | --- | --- |
+| Format | `cargo +stable fmt --all -- --check` | exit 0 |
+| Strict lint | `cargo +stable clippy --locked --workspace --all-targets -- -D warnings` | exit 0 |
+| Workspace tests | `cargo +stable test --locked --workspace` | exit 0; every result line 0 failed; 8 ignored (6 Brush, 2 runtime contract) |
+| Brush integration (ignored) | `OXIDE_BRUSH_BASH=<repo>/target/release/bash.exe cargo +stable test --locked -p oxide-shell --test brush -- --ignored` | exit 0; 6 passed, 0 failed |
+| Release build | `cargo +stable build --release --locked --workspace` | exit 0 |
+| PowerShell lifecycle | `pwsh -NoProfile -File bootstrap/windows/tests/lifecycle.ps1` | exit 0; "PowerShell and Rust lifecycle outcomes match" (temporary roots only) |
+| Toolchain | `rustc 1.100.1 (20ddd0171 2026-11-25)`, `cargo 1.100.1 (3acc79c0c 2026-11-05)` | from `cargo +stable` |
+
+Not run on this revision: ignored runtime-contract tests (2) and the CRLF and GNU Make cases listed in `TODO.md`.
+
+### 5.2 Package and input hashes (SHA-256)
+
+Built with `cargo +stable build --release --locked --workspace` from the candidate tree.
+
+| File | Bytes | SHA-256 |
+| --- | --- | --- |
+| `target/release/oxide.exe` | 1216000 | `2046047c9dcf63c73359ad6112fd747265bcc4e5da771999a7c02ec1edf327a5` |
+| `target/release/oxide-shell.exe` | 937984 | `bd936ce32487ddaeda41112045c2e35244634127f70277d6f8cab8a600cfdb18` |
+| `target/release/bash.exe` | 295424 | `d1aed57ab2ea2595ad501c751dc790acb0cf508a223dbf01167a21c126e2ca02` |
+| `target/release/sh.exe` | 295424 | `01f15ffa19272638125b38f2706690f2dbc21645ff80b0e6a2f3a3f69e64a70d` |
+| `target/release/oxide-brush-engine.exe` | 22216192 | `3eecb31356da5c1b55d9ab5700461bf80e4bc710d331f0726e05b5152de2c6c8` |
+| `Cargo.lock` (committed) | | `a4b15498f197ed5261ed33f46aece9c1c0c62159baa5bd15fb56f2a986271f8e` |
+| `rust-toolchain.toml` (committed) | | `ebc5360fd3b6b35d0578ec1607d2a671e74fa5c3527a7fee576e15e57eed175d` |
+| `docs/verification/notices/THIRD_PARTY_NOTICES.md` | | `c74b4267a1425830a2e1ddd8121c018a4cdaeed7525f39a3a54e2df3639774e9` |
+
+Release binaries are not signed and no installer package has been produced for this revision.
+
+### 5.3 Stock agents in disposable profiles
+
+Each run used `env -i` with `USERPROFILE`, `HOME`, `APPDATA`, `LOCALAPPDATA`, `TEMP` and `TMP` pointing at a new directory under the session scratchpad. `CLAUDE_CONFIG_DIR` or `CODEX_HOME` pointed at a fresh `.claude` or `.codex` directory inside it. No credential file was copied or read.
+
+| Agent | Version | Executable | Result in disposable profile |
+| --- | --- | --- | --- |
+| Claude Code | `2.1.346 (Claude Code)` | `<user>\.local\bin\claude.exe` | `claude --version` ok. `claude -p ... --allowed-tools Bash` exits 1 with "Not logged in". **Agent shell trace not run: login required.** |
+| Codex CLI | `codex-cli 0.174.0` | `<user>\.oxide\bin\codex.exe` | `codex --version` ok. `codex exec` fails with HTTP 401 "Missing bearer or basic authentication". **Agent shell trace not run: login required.** |
+
+Shell selection through `oxide-shell`, run with the candidate binaries and the temporary profiles above:
+
+| Step | Result |
+| --- | --- |
+| `oxide-shell configure claude --shell <candidate>\bash.exe --dry-run` | `status: configured`, planned change: `CLAUDE_CODE_GIT_BASH_PATH` and the PreToolUse hook |
+| `oxide-shell configure claude --shell ...` (applied) | `status: configured`, applied true, `backup: null` (no prior file) |
+| `oxide-shell configure codex --shell ...` (applied) | `status: configured`, `[windows] shell_path` written. The capability probe recognized the key in the installed Codex, so the result was not `unsupported`. |
+| `oxide-shell verify --shell <candidate>\bash.exe` | 15 passed, 0 failed, 0 skipped, including `trace-start-exit` |
+
+Configuration hashes in the temporary profiles after configuration:
+
+| File | SHA-256 |
+| --- | --- |
+| temporary `.claude/settings.json` | `91cff77bad58c7c991dc602c7faa2a82123e94dda9f67e0495c1566eaf33fc1f` |
+| temporary `.codex/config.toml` | `a2f39a58a722c92b6e85ee1dd606fb6e888419cac75504066e13bb038e53f90d` |
+
+Trace evidence: running the candidate `bash.exe` under a clean environment with `OXIDE_TRACE_PATH` set appended two JSONL records (`schema_version` 1, `component` `oxide-runtime`, events `start` and `exit` with exit code 0). The trace is from the Oxide runtime, not from a stock agent session.
+
+Real profile check: SHA-256 of `.claude.json`, `.claude/settings.json`, `.codex/config.toml`, `.codex/hooks.json`, `.codex/config.toml.oxide-bak-20261212T085452Z` and every `.oxide/bin/*.exe` was taken before and after these runs. All values were identical.
+
+### 5.4 Profile recovery (`.oxide/bin/oxide.exe`)
+
+Search: read-only, under the user profile, for `oxide*.exe` and for Oxide backup folders.
+
+| Candidate | Bytes | SHA-256 | Decision |
+| --- | --- | --- | --- |
+| Current `.oxide/bin/oxide.exe` (overwritten 2026-12-12 05:54 local) | 869888 | `76af1dee23408047f184566e8e06d002b46d6e64e58c4283f1cf18a42851f5aa` | Not the original. Equal to the lifecycle test copy. |
+| `AppData/Local/Oxide/rollout-backup-20261204-175003/oxide.exe` | 901632 | `3b8eefa8de386f6a827aa2b811dc5892d6623872b4d36f44516d1b497bf74793` | Older rollout copy. The installer ran again on 2026-12-10 and 2026-12-12, so this is not provably the file overwritten on 2026-12-12. Not restored. |
+| Lifecycle temp copy created after the overwrite | 858112 | `8f5a73ce8445d209ecb6953fe374eae01c682e33605f9a95e8598f0405a70ab0` | Post-overwrite, not the original. |
+
+The install log entry for 2026-12-12 08:54:51Z records `installed ... oxide.exe` and no backup of the replaced file. No recorded hash of the original exists in the repository or logs.
+
+**Result: unrecovered.** The original `.oxide/bin/oxide.exe` cannot be proven identical to any copy on this machine. Nothing was restored.
+
+### 5.5 Gaps that remain open
+
+- Stock agent shell traces: login required in both disposable profiles.
+- The Oxide CLI always writes `<home>\.codex` and ignores `CODEX_HOME`, so a user with `CODEX_HOME` set gets the Codex configuration in the wrong place. Not fixed on this revision.
+- Retired-name audit (section 2) still has open dispositions.
+- Notice bundle and benchmark remain open, as recorded in sections 1 and 3.

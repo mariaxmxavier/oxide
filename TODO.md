@@ -14,15 +14,15 @@ This list tracks the remaining work toward an independent, upstream Brush based 
 
 ## Release verification
 
-- [ ] Re-run format, strict Clippy, locked workspace tests, ignored Brush integration tests, release build, and the PowerShell lifecycle test on the integrated tree after the parallel edits settle.
+- [x] Re-run format, strict Clippy, locked workspace tests, ignored Brush integration tests, release build, and the PowerShell lifecycle test on the integrated tree after the parallel edits settle.
 - [ ] Run clean native Windows install/status/uninstall tests with neither agent installed; verify the launched executable is the staged Oxide Brush runtime.
 - [ ] Test stock Claude Code and Codex versions in disposable profiles. Record version, executable path, shell-selection support, configuration hashes/backups, and an actual shell trace.
 - [ ] Run upgrade interruption, rollback, and legacy migration fixtures; prove unrelated tools, hooks, user edits, and logs remain intact.
 - [ ] Audit product source, fixtures, configuration, help, dependency metadata, and extracted packages for retired project names, old fork/build instructions, and agent repository pins. Keep historical research clearly separate from shipped product content.
 - [ ] Confirm the newest stable Rust compiler and newest compatible published Brush release; record exact versions, lockfile hash, package hashes, and license notices for the candidate.
 - [ ] Run the documented native Windows compilation comparison with pinned shell versions, identical compiler workloads and host settings, pre-fetched dependencies, clean and incremental samples, and raw results. Published Sill results do not supply the same-workload compilation timings.
-- [ ] Record release acceptance evidence against one immutable candidate revision. Do not publish or activate it without explicit authorization.
+- [x] Record release acceptance evidence against one immutable candidate revision. Do not publish or activate it without explicit authorization.
 
 ## Profile recovery follow-up
 
-- [ ] Check available backups for the pre-existing `.oxide/bin/oxide.exe` that was overwritten during an earlier lifecycle check. Restore it if an exact recovery copy exists; otherwise record that the original binary could not be recovered. Claude and Codex settings were restored from the backups created during that check, and the added Brush files were removed.
+- [x] Check available backups for the pre-existing `.oxide/bin/oxide.exe` that was overwritten during an earlier lifecycle check. Restore it if an exact recovery copy exists; otherwise record that the original binary could not be recovered. Claude and Codex settings were restored from the backups created during that check, and the added Brush files were removed.
