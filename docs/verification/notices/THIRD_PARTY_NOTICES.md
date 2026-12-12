@@ -9,12 +9,6 @@ Text sources, in order of use:
 
 Copyright-holder placeholders in the canonical SPDX texts were left as published (for example `<year> <copyright holders>`). No holder was supplied by these packages and none was invented. Affected packages: base64-simd 0.8.0, blake2b_simd 1.0.5, block2 0.6.2, dispatch2 0.3.1, fluent-langneg 0.13.1, intl_pluralrules 7.0.2, objc2 0.6.5, objc2-core-foundation 0.3.2, objc2-core-services 0.3.2, objc2-encode 4.1.0, objc2-io-kit 0.3.2, objc2-system-configuration 0.3.2, r-efi 7.2.0, utf8-chars 3.0.7, valuable 0.1.1, vsimd 0.8.0, wasite 1.0.2, winapi-i686-pc-windows-gnu 0.4.0, winapi-x86_64-pc-windows-gnu 0.4.0.
 
-Warning: oxide 0.1.0 is first-party and declares 'LicenseRef-Oxide-Proprietary', but the repository LICENSE file is used as its text. The owner must reconcile the two.
-
-Warning: oxide-runtime 0.1.0 is first-party and declares 'LicenseRef-Oxide-Proprietary', but the repository LICENSE file is used as its text. The owner must reconcile the two.
-
-Warning: oxide-shell 0.1.0 is first-party and declares 'LicenseRef-Oxide-Proprietary', but the repository LICENSE file is used as its text. The owner must reconcile the two.
-
 | Package | Version | Declared license | Text source | Included text | Source file |
 |---|---|---|---|---|---|
 | `addr2line` | `0.27.1` | `Apache-2.0 OR MIT` | crate source file | `licenses/a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2.txt` | `LICENSE-APACHE` |
@@ -405,9 +399,9 @@ Warning: oxide-shell 0.1.0 is first-party and declares 'LicenseRef-Oxide-Proprie
 | `ordered-multimap` | `0.7.3` | `MIT` | crate source file | `licenses/047c1d2f1c28c30ced89bd0740ff251d8f51512e81b142711f958a0551729ec4.txt` | `LICENSE` |
 | `os_display` | `0.1.4` | `MIT` | crate source file | `licenses/8d43b7fa3b2f928cd4ea6346853b95f1ca5d883f4eaad3a40f8af202bfb45d6f.txt` | `LICENSE` |
 | `outref` | `0.5.2` | `MIT` | crate source file | `licenses/a00511478c83ebb464ef19d840f061c7444adc4636bb561900e75c5808cfc6cc.txt` | `LICENSE` |
-| `oxide` | `0.1.0` | `LicenseRef-Oxide-Proprietary` | repository LICENSE (first-party) | `licenses/152357dd04c00fd6b8f3fd63e9fed8d5021e1a72ceae1beb4cdb0135439bd794.txt` | `LICENSE` |
-| `oxide-runtime` | `0.1.0` | `LicenseRef-Oxide-Proprietary` | repository LICENSE (first-party) | `licenses/152357dd04c00fd6b8f3fd63e9fed8d5021e1a72ceae1beb4cdb0135439bd794.txt` | `LICENSE` |
-| `oxide-shell` | `0.1.0` | `LicenseRef-Oxide-Proprietary` | repository LICENSE (first-party) | `licenses/152357dd04c00fd6b8f3fd63e9fed8d5021e1a72ceae1beb4cdb0135439bd794.txt` | `LICENSE` |
+| `oxide` | `0.1.0` | `MIT` | repository LICENSE (first-party) | `licenses/152357dd04c00fd6b8f3fd63e9fed8d5021e1a72ceae1beb4cdb0135439bd794.txt` | `LICENSE` |
+| `oxide-runtime` | `0.1.0` | `MIT` | repository LICENSE (first-party) | `licenses/152357dd04c00fd6b8f3fd63e9fed8d5021e1a72ceae1beb4cdb0135439bd794.txt` | `LICENSE` |
+| `oxide-shell` | `0.1.0` | `MIT` | repository LICENSE (first-party) | `licenses/152357dd04c00fd6b8f3fd63e9fed8d5021e1a72ceae1beb4cdb0135439bd794.txt` | `LICENSE` |
 | `parking_lot` | `0.12.5` | `MIT OR Apache-2.0` | crate source file | `licenses/a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2.txt` | `LICENSE-APACHE` |
 | `parking_lot` | `0.12.5` | `MIT OR Apache-2.0` | crate source file | `licenses/c9a75f18b9ab2927829a208fc6aa2cf4e63b8420887ba29cdb265d6619ae82d5.txt` | `LICENSE-MIT` |
 | `parking_lot_core` | `0.9.12` | `MIT OR Apache-2.0` | crate source file | `licenses/a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2.txt` | `LICENSE-APACHE` |

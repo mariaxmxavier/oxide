@@ -104,6 +104,10 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
     $distinctPackages = @($plan.Entries | ForEach-Object { "$($_.Package) $($_.Version)" } | Sort-Object -Unique).Count
     Assert-Equal 'every Cargo.lock package has an entry' $plan.PackageCount $distinctPackages
     Assert-Equal 'real plan lists 513 locked packages' 513 $plan.PackageCount
+    Assert-Equal 'real plan has no first-party license warnings' 0 @($plan.Warnings).Count
+    $firstPartyRows = @($plan.Entries | Where-Object { $_.Origin -eq 'first-party' })
+    Assert-Equal 'first-party crates are three' 3 $firstPartyRows.Count
+    Report-Result 'first-party rows declare MIT' (@($firstPartyRows | Where-Object { $_.Declared -cne 'MIT' }).Count -eq 0) 'a first-party row declares a different license'
 
     # 6. Missing SPDX texts make the plan fail and name every unresolved package.
     $emptySpdx = Join-Path $tempRoot 'empty-spdx'

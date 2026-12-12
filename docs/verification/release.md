@@ -22,7 +22,7 @@ Notes:
 - The locked and newest published Brush versions match. Do not update `Cargo.lock` without running the compatibility suite.
 - The stable channel reports 1.100.1 while the host default is 1.100.0. Release evidence must record the exact compiler string, as the table does, not the channel name.
 - `Cargo.lock` is modified in the working tree, so the hash above is not tied to a commit. Re-run `Get-FileHash Cargo.lock -Algorithm SHA256` on the candidate.
-- Package hashes are not recorded yet. The notice generator (`docs/verification/Write-ThirdPartyNotices.ps1`) finds license text for every locked package in the current `Cargo.lock` and fails, writing nothing, if one is missing. The three first-party workspace crates still declare `LicenseRef-Oxide-Proprietary` while their text is the repository `LICENSE`; the owner must reconcile the two (see `TODO.md`, implementation item on notices). The runtime payload ships the notice table as `third-party-notices.md` together with every `licenses/<sha256>.txt` it links to.
+- Package hashes are not recorded yet. The notice generator (`docs/verification/Write-ThirdPartyNotices.ps1`) finds license text for every locked package in the current `Cargo.lock` and fails, writing nothing, if one is missing. The three first-party workspace crates declare `MIT` (owner-confirmed), the same license as the repository `LICENSE` file used as their text; the notice generator emits no first-party warning. The runtime payload ships the notice table as `third-party-notices.md` together with every `licenses/<sha256>.txt` it links to.
 
 ## 2. Product audit for retired names
 

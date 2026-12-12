@@ -172,7 +172,6 @@ function New-NoticePlan {
                 if (-not (Test-Path -LiteralPath $repoLicense -PathType Leaf)) {
                     throw 'first-party crate has no repository LICENSE file.'
                 }
-                $warnings.Add("$label is first-party and declares '$declared', but the repository LICENSE file is used as its text. The owner must reconcile the two.")
                 $entries.Add([pscustomobject]@{
                     Package = $lockPackage.name; Version = $lockPackage.version; Origin = 'first-party'
                     Declared = $declared; TextSource = 'repository LICENSE (first-party)'
