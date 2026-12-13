@@ -19,7 +19,7 @@ function Report-Result {
     else { $script:failed++; $script:results.Add("FAIL $Name $Detail") }
 }
 
-$shipped = @('bash.exe', 'sh.exe', 'oxide.exe', 'oxide-shell.exe', 'oxide-brush-engine.exe')
+$shipped = @('bash.exe', 'sh.exe', 'oxide.exe', 'oxide-shell.exe', 'oxide-codex.exe', 'oxide-brush-engine.exe')
 
 function New-FakeInputs {
     param([string] $Name)
@@ -54,7 +54,7 @@ try {
     if (Test-Path -LiteralPath (Join-Path $out 'SHA256SUMS.txt')) { $sums = @(Get-Content -LiteralPath (Join-Path $out 'SHA256SUMS.txt')) }
     Report-Result 'complete inputs stage successfully' ($r.ExitCode -eq 0) "exit $($r.ExitCode): $($r.Text)"
     Report-Result 'bin, notices, LICENSE and sums are staged' ((Test-Path -LiteralPath (Join-Path $out 'bin\bash.exe')) -and (Test-Path -LiteralPath (Join-Path $out 'bin\sh.exe')) -and (Test-Path -LiteralPath (Join-Path $out 'notices\THIRD_PARTY_NOTICES.md')) -and (Test-Path -LiteralPath (Join-Path $out 'notices\licenses\abc.txt')) -and (Test-Path -LiteralPath (Join-Path $out 'LICENSE'))) 'a required file is missing'
-    Report-Result 'sums list every staged file except itself (8 files)' ($sums.Count -eq 8 -and (@($sums | Where-Object { $_ -match 'SHA256SUMS' }).Count -eq 0)) "sums had $($sums.Count) lines"
+    Report-Result 'sums list every staged file except itself (9 files)' ($sums.Count -eq 9 -and (@($sums | Where-Object { $_ -match 'SHA256SUMS' }).Count -eq 0)) "sums had $($sums.Count) lines"
     $binHash = (Get-FileHash -LiteralPath (Join-Path $out 'bin\bash.exe') -Algorithm SHA256).Hash.ToLowerInvariant()
     Report-Result 'sum for bin/bash.exe matches its bytes' (@($sums | Where-Object { $_ -ceq "$binHash  bin/bash.exe" }).Count -eq 1) 'hash line missing or wrong'
 
@@ -69,6 +69,13 @@ try {
     $partialOut = Join-Path $partial.Base 'candidate'
     $r = Invoke-Stage -Inputs $partial -Output $partialOut
     Report-Result 'missing executable fails before staging' ($r.ExitCode -ne 0 -and $r.Text -match 'sh\.exe' -and -not (Test-Path -LiteralPath $partialOut)) "exit $($r.ExitCode): $($r.Text)"
+
+    # 3b. The Codex PATH shim is shipped too, so a missing oxide-codex.exe fails before staging.
+    $noCodex = New-FakeInputs -Name 'no-codex'
+    Remove-Item -LiteralPath (Join-Path $noCodex.Target 'oxide-codex.exe') -Force
+    $noCodexOut = Join-Path $noCodex.Base 'candidate'
+    $r = Invoke-Stage -Inputs $noCodex -Output $noCodexOut
+    Report-Result 'missing oxide-codex.exe fails before staging' ($r.ExitCode -ne 0 -and $r.Text -match 'oxide-codex\.exe' -and -not (Test-Path -LiteralPath $noCodexOut)) "exit $($r.ExitCode): $($r.Text)"
 
     # 4. A missing notice table fails before staging.
     $noNotice = New-FakeInputs -Name 'no-notice'
