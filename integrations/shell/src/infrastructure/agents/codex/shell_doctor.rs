@@ -8,7 +8,7 @@
 //! Codex session discovery works from any Oxide bash process (`--fix` sets it to the profile's
 //! `.codex` when it is unset).
 
-mod lock;
+pub(crate) mod lock;
 mod user_path;
 
 use std::fs::{self, File};
@@ -19,8 +19,9 @@ use serde_json::{Value, json};
 use toml_edit::{DocumentMut, Item};
 
 use self::lock::DoctorLock;
+pub(crate) use self::user_path::same_path;
 pub use self::user_path::{CodexHomeStore, PathStore, UserCodexHome, UserEnvironmentPath};
-use self::user_path::{entries, expand, normalize, same_path, with_front};
+use self::user_path::{entries, expand, normalize, with_front};
 
 /// Name of the MCP server registered in Codex `config.toml`.
 pub const MCP_SERVER: &str = "oxide-bash";
