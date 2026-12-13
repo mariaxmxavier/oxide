@@ -14,6 +14,7 @@ use serde_json::Value;
 
 #[path = "../../support/agent_cli.rs"]
 mod agent_cli;
+mod claude_doctor;
 
 /// Result of one `oxide-shell` run.
 struct Run {

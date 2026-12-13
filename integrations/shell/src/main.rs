@@ -34,6 +34,9 @@ fn main() {
     // Long-running and Codex-only commands bypass the agent-configuration context below.
     match args.first().map(String::as_str) {
         Some("mcp") => std::process::exit(entrypoints::mcp_server::run()),
+        Some("doctor") if args.get(1).map(String::as_str) == Some("claude") => {
+            std::process::exit(entrypoints::claude_doctor::run(&args[2..]))
+        }
         Some("doctor") => std::process::exit(entrypoints::codex_doctor::run(&args[1..])),
         _ => {}
     }
