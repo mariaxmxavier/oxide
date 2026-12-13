@@ -31,7 +31,9 @@ use oxide::application::ports::runner::{CommandSpec, RunError, Runner};
 use oxide::application::ports::state::{InstallLock, Scratch, StateStore};
 use oxide::application::services::install::InstallService;
 use oxide::application::steps::record::InstallRecord;
-use oxide::domain::env::{CLAUDE_CODE_GIT_BASH_PATH, OXIDE_RTK_PATH, OXIDE_TRACE_PATH, PATH};
+use oxide::domain::env::{
+    CLAUDE_CODE_GIT_BASH_PATH, CODEX_HOME, OXIDE_RTK_PATH, OXIDE_TRACE_PATH, PATH,
+};
 use oxide::domain::options::Options;
 use oxide::domain::outcome::{RunSummary, StepOutcome};
 use oxide::domain::rtk::RtkPin;
@@ -950,6 +952,65 @@ fn fresh_install_activates_a_verified_release_and_a_repeat_is_a_no_op() -> TestR
     ensure(
         without_logs(tree(&rig.home.join(".oxide"))?) == before,
         "a repeated install changed the installation tree",
+    )
+}
+
+#[test]
+fn install_sets_user_codex_home_to_the_profile_codex_dir_when_unset() -> TestResult {
+    let rig = Rig::new()?;
+    ensure_no_failure(&rig.install(&Options::default()))?;
+
+    let expected = rig.home.join(".codex").display().to_string();
+    ensure(
+        rig.env().get(CODEX_HOME) == Some(&expected),
+        "CODEX_HOME was not set to %USERPROFILE%\\.codex",
+    )
+}
+
+#[test]
+fn install_treats_an_empty_user_codex_home_as_unset() -> TestResult {
+    let rig = Rig::new()?;
+    rig.world
+        .user_env
+        .borrow_mut()
+        .insert(CODEX_HOME.to_owned(), String::new());
+    ensure_no_failure(&rig.install(&Options::default()))?;
+
+    let expected = rig.home.join(".codex").display().to_string();
+    ensure(
+        rig.env().get(CODEX_HOME) == Some(&expected),
+        "an empty CODEX_HOME was not replaced by %USERPROFILE%\\.codex",
+    )
+}
+
+#[test]
+fn install_keeps_a_user_codex_home_that_is_already_set() -> TestResult {
+    let rig = Rig::new()?;
+    let chosen = r"D:\elsewhere\codex".to_owned();
+    rig.world
+        .user_env
+        .borrow_mut()
+        .insert(CODEX_HOME.to_owned(), chosen.clone());
+    ensure_no_failure(&rig.install(&Options::default()))?;
+
+    ensure(
+        rig.env().get(CODEX_HOME) == Some(&chosen),
+        "a user CODEX_HOME that was already set was overwritten",
+    )
+}
+
+#[test]
+fn overrides_do_not_set_the_user_codex_home() -> TestResult {
+    let rig = Rig::new()?;
+    let options = Options {
+        home: Some(rig.home.join("scratch-profile")),
+        ..Options::default()
+    };
+    ensure_no_failure(&rig.install(&options))?;
+
+    ensure(
+        !rig.env().contains_key(CODEX_HOME),
+        "--home wrote the user CODEX_HOME",
     )
 }
 

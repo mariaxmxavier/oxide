@@ -10,7 +10,9 @@ use super::context::{Context, text};
 use super::payload::Payload;
 use super::record::{InstallRecord, TRACKED_VARIABLES, codex_homes};
 use super::transaction::{self, Transaction};
-use crate::domain::env::{CLAUDE_CODE_GIT_BASH_PATH, OXIDE_RTK_PATH, OXIDE_TRACE_PATH, PATH};
+use crate::domain::env::{
+    CLAUDE_CODE_GIT_BASH_PATH, CODEX_HOME, OXIDE_RTK_PATH, OXIDE_TRACE_PATH, PATH,
+};
 use crate::domain::layout::{Layout, is_within};
 use crate::domain::outcome::StepOutcome;
 use crate::domain::plan::StepCheck;
@@ -172,7 +174,20 @@ pub fn check_active(cx: &Context<'_>) -> Result<StepCheck, String> {
             )));
         }
     }
+    if codex_home_unset(cx)? {
+        return Ok(StepCheck::Missing("user CODEX_HOME is not set".to_owned()));
+    }
     Ok(StepCheck::Satisfied)
+}
+
+/// True when the user `CODEX_HOME` is absent or empty, so Oxide should provide it.
+fn codex_home_unset(cx: &Context<'_>) -> Result<bool, String> {
+    Ok(read(cx, CODEX_HOME)?.is_none_or(|value| value.is_empty()))
+}
+
+/// `%USERPROFILE%\.codex`: the value Oxide gives `CODEX_HOME` when the user has none.
+fn profile_codex_home(cx: &Context<'_>) -> String {
+    cx.layout.home.join(".codex").display().to_string()
 }
 
 /// Activation: points the user environment at the transaction's candidate release.
@@ -198,6 +213,10 @@ pub fn activate(cx: &Context<'_>, tx: &mut Transaction<'_, '_>) -> Result<StepOu
         }
         tx.set_environment(name, Some(&after))?;
         changed.push(name);
+    }
+    if codex_home_unset(cx)? {
+        tx.set_environment(CODEX_HOME, Some(&profile_codex_home(cx)))?;
+        changed.push(CODEX_HOME);
     }
     if changed.is_empty() {
         return Ok(StepOutcome::Skipped("already active".to_owned()));
