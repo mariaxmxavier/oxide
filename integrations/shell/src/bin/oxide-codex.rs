@@ -76,12 +76,7 @@ fn run(program: &Path, args: &[OsString], path: &OsStr, shell: Option<&Path>) ->
         command.arg(&launch.script).args(args);
         command_env(&mut command, path, shell).status()
     } else if is_ext("ps1") {
-        let mut command = Command::new("powershell.exe");
-        command
-            .args(["-NoProfile", "-ExecutionPolicy", "Bypass", "-File"])
-            .arg(program)
-            .args(args);
-        command.status()
+        ps1_command(program, args).status()
     } else if is_ext("cmd") || is_ext("bat") {
         cmd_status(program, args, path, shell)
     } else {
@@ -96,6 +91,16 @@ fn run(program: &Path, args: &[OsString], path: &OsStr, shell: Option<&Path>) ->
             1
         }
     }
+}
+
+/// Builds the `pwsh` (PowerShell 7) command that runs a `.ps1` Codex launcher.
+fn ps1_command(program: &Path, args: &[OsString]) -> Command {
+    let mut command = Command::new("pwsh");
+    command
+        .args(["-NoProfile", "-ExecutionPolicy", "Bypass", "-File"])
+        .arg(program)
+        .args(args);
+    command
 }
 
 /// Applies the PATH and the Oxide bash variable, with inherited stdio, to `command`.
@@ -349,6 +354,27 @@ mod tests {
         assert_eq!(found, npm.join("codex.cmd"));
         fs::remove_dir_all(&root).ok();
         Ok(())
+    }
+
+    #[test]
+    fn ps1_launcher_runs_under_pwsh_seven_not_windows_powershell() {
+        let command = ps1_command(
+            Path::new(r"C:\npm\codex.ps1"),
+            &[OsString::from("--version")],
+        );
+        assert_eq!(command.get_program(), OsStr::new("pwsh"));
+        let args: Vec<&OsStr> = command.get_args().collect();
+        assert_eq!(
+            args,
+            [
+                OsStr::new("-NoProfile"),
+                OsStr::new("-ExecutionPolicy"),
+                OsStr::new("Bypass"),
+                OsStr::new("-File"),
+                OsStr::new(r"C:\npm\codex.ps1"),
+                OsStr::new("--version"),
+            ]
+        );
     }
 
     #[test]

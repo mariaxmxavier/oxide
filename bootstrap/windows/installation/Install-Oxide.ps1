@@ -46,7 +46,7 @@ PS> .\bootstrap\windows\installation\Install-Oxide.ps1 -Command uninstall -WhatI
 The CLI's report. The wrapper returns the exit status from Cargo or the CLI.
 
 .NOTES
-Requires PowerShell 5.1 or later and the Rust toolchain (cargo) on PATH.
+Requires PowerShell 7 (`pwsh`) and the Rust toolchain (cargo) on PATH.
 #>
 [CmdletBinding(SupportsShouldProcess = $true, ConfirmImpact = 'Medium')]
 param(

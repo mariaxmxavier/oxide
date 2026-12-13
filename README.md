@@ -8,7 +8,7 @@ Status: pre-release. Open implementation and release items are listed in [TODO.m
 
 ## Install
 
-Requirements: Windows 10 or 11, PowerShell 5.1 or later, and the Rust toolchain (`rustup` and `cargo`). From this checkout, run:
+Requirements: Windows 10 or 11, PowerShell 7 (`pwsh`; Windows PowerShell 5.1 is not supported), and the Rust toolchain (`rustup` and `cargo`). From this checkout, run:
 
 ```powershell
 .\bootstrap\windows\installation\Install-Oxide.ps1

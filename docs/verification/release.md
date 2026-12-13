@@ -108,7 +108,7 @@ pwsh -NoProfile -File .\docs\verification\Measure-ShellBuildComparison.ps1 `
 The script source:
 
 ```powershell
-#requires -Version 5.1
+#requires -Version 7.0
 <#
 .SYNOPSIS
 Times one identical Windows build command under several shells and writes raw results.

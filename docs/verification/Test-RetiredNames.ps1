@@ -1,4 +1,4 @@
-#requires -Version 5.1
+#requires -Version 7.0
 <#
 .SYNOPSIS
 Fails when a retired project name, a Sill fork reference or an agent repository pin appears in a

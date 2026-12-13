@@ -1,4 +1,4 @@
-#requires -Version 5.1
+#requires -Version 7.0
 <#
 .SYNOPSIS
 Stages the release candidate package from a built target directory into a new, empty folder and
