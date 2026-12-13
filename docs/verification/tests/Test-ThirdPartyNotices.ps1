@@ -109,6 +109,9 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
     Assert-Equal 'real plan has no first-party license warnings' 0 @($plan.Warnings).Count
     $firstPartyRows = @($plan.Entries | Where-Object { $_.Origin -eq 'first-party' })
     Assert-Equal 'first-party crates are three' 3 $firstPartyRows.Count
+    $vendoredRows = @($plan.Entries | Where-Object { $_.Origin -eq 'vendored' })
+    Assert-Equal 'vendored path-patched crates are one' 1 $vendoredRows.Count
+    Report-Result 'vendored crate uses its own LICENSE, not the repository LICENSE' ($vendoredRows.Count -eq 1 -and $vendoredRows[0].Package -ceq 'brush-core' -and $vendoredRows[0].SourcePath -like '*vendor*brush-core*LICENSE' -and $vendoredRows[0].TextSource -ceq 'vendored crate LICENSE') 'vendored row does not point at the crate LICENSE'
     Report-Result 'first-party rows declare MIT' (@($firstPartyRows | Where-Object { $_.Declared -cne 'MIT' }).Count -eq 0) 'a first-party row declares a different license'
 
     # 5b. Holder evidence: verified registry lines replace the MIT placeholder; other placeholders stay visible.

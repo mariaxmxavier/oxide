@@ -242,7 +242,22 @@ function New-NoticePlan {
         $label = "$($lockPackage.name) $($lockPackage.version)"
         $declared = if ($metaPackage.license) { [string]$metaPackage.license } else { '' }
         try {
-            if (-not $lockPackage.source) {
+            $vendorRoot = [System.IO.Path]::GetFullPath((Join-Path $RepoRoot 'vendor')).TrimEnd('\', '/') + [System.IO.Path]::DirectorySeparatorChar
+            $localRoot = if ($lockPackage.source) { '' } else { [System.IO.Path]::GetFullPath((Split-Path -Parent ([string]$metaPackage.manifest_path))) }
+            if (-not $lockPackage.source -and $localRoot.StartsWith($vendorRoot, [System.StringComparison]::OrdinalIgnoreCase)) {
+                # Vendored, path-patched third-party crate: its own LICENSE file is its text, not the repository LICENSE.
+                $vendoredFiles = @(Get-ChildItem -LiteralPath $localRoot -File |
+                    Where-Object { $_.Name -match '^(?i)(license|licence|copying)(?:$|[._-])' } | Sort-Object Name)
+                if ($vendoredFiles.Count -eq 0) { throw 'vendored crate ships no LICENSE file.' }
+                foreach ($file in $vendoredFiles) {
+                    $entries.Add([pscustomobject]@{
+                        Package = $lockPackage.name; Version = $lockPackage.version; Origin = 'vendored'
+                        Declared = $declared; TextSource = 'vendored crate LICENSE'
+                        SourcePath = $file.FullName; SourceFile = "vendor/$($lockPackage.name)/$($file.Name)"; Placeholders = $false
+                    })
+                }
+            }
+            elseif (-not $lockPackage.source) {
                 # First-party workspace crate: the repository LICENSE file is its text.
                 $repoLicense = Join-Path $RepoRoot 'LICENSE'
                 if (-not (Test-Path -LiteralPath $repoLicense -PathType Leaf)) {
@@ -377,6 +392,7 @@ function Write-NoticeBundle {
     $holderCount = @($Plan.Entries | Where-Object { $_.TextSource -like '*holder line from crate source' }).Count
     $crateCount = @($Plan.Entries | Where-Object { $_.TextSource -eq 'crate source file' }).Count
     $firstPartyCount = @($Plan.Entries | Where-Object { $_.Origin -eq 'first-party' }).Count
+    $vendoredCount = @($Plan.Entries | Where-Object { $_.Origin -eq 'vendored' }).Count
     $packageCountWithEntries = @($Plan.Entries | ForEach-Object { "$($_.Package) $($_.Version)" } | Sort-Object -Unique).Count
 
     $lines = [System.Collections.Generic.List[string]]::new()
@@ -388,6 +404,7 @@ function Write-NoticeBundle {
     $lines.Add("- **crate source file** ($crateCount rows): license or notice file shipped inside the exact Cargo registry source package.")
     $lines.Add("- **canonical SPDX** ($canonicalCount rows): the package ships no license file, so the canonical text of each identifier in its declared expression is used. Vendored from SPDX license-list-data at ``$($Plan.SpdxRevision)`` (see ``docs/verification/spdx/manifest.json``), SHA-256 verified before use.")
     $lines.Add("- **first-party** ($firstPartyCount rows): the repository ``LICENSE`` file, for workspace crates.")
+    $lines.Add("- **vendored crate** ($vendoredCount rows): the LICENSE file shipped in the path-patched third-party crate under ``vendor/``, not the repository license.")
     $lines.Add('')
     $lines.Add("Copyright holders: $holderCount canonical MIT rows have the placeholder line ``Copyright (c) <year> <copyright holders>`` replaced by copyright lines that appear verbatim in that package's registry source (evidence in ``docs/verification/notices-holders.json``). No holder was supplied or invented for any other row.")
     $lines.Add('')

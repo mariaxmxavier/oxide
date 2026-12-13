@@ -1,11 +1,12 @@
 # Third-party notices
 
-Cargo.lock SHA-256: `a4b15498f197ed5261ed33f46aece9c1c0c62159baa5bd15fb56f2a986271f8e`. Packages in Cargo.lock: 513. Packages with license text: 513. Table rows: 809.
+Cargo.lock SHA-256: `fe989692876f706f565f9a1d82e0d6ac55cd9b70ec7423cc879a0cbb91735e88`. Packages in Cargo.lock: 513. Packages with license text: 513. Table rows: 809.
 
 Text sources, in order of use:
-- **crate source file** (768 rows): license or notice file shipped inside the exact Cargo registry source package.
+- **crate source file** (767 rows): license or notice file shipped inside the exact Cargo registry source package.
 - **canonical SPDX** (38 rows): the package ships no license file, so the canonical text of each identifier in its declared expression is used. Vendored from SPDX license-list-data at `cc4fe1ac462bd3ad3c81a07234baf7d9541ee871` (see `docs/verification/spdx/manifest.json`), SHA-256 verified before use.
 - **first-party** (3 rows): the repository `LICENSE` file, for workspace crates.
+- **vendored crate** (1 rows): the LICENSE file shipped in the path-patched third-party crate under `vendor/`, not the repository license.
 
 Copyright holders: 4 canonical MIT rows have the placeholder line `Copyright (c) <year> <copyright holders>` replaced by copyright lines that appear verbatim in that package's registry source (evidence in `docs/verification/notices-holders.json`). No holder was supplied or invented for any other row.
 
@@ -70,7 +71,7 @@ Still unresolved: the placeholder line was left as published for these packages,
 | `bon-macros` | `3.10.3` | `MIT OR Apache-2.0` | crate source file | `licenses/62c7a1e35f56406896d7aa7ca52d0cc0d272ac022b5d2796e7d6905db8a3636a.txt` | `LICENSE-APACHE` |
 | `bon-macros` | `3.10.3` | `MIT OR Apache-2.0` | crate source file | `licenses/8f8dbb74f833dc8a2619fd1e86be60b06791c706e1be9e1b559ae715bbbc4551.txt` | `LICENSE-MIT` |
 | `brush-builtins` | `0.3.0` | `MIT` | crate source file | `licenses/1c2618836a777ebc734928c5a8b3aba0e98a7726d88cb7bdb227c7889e86e902.txt` | `LICENSE` |
-| `brush-core` | `0.6.0` | `MIT` | crate source file | `licenses/1c2618836a777ebc734928c5a8b3aba0e98a7726d88cb7bdb227c7889e86e902.txt` | `LICENSE` |
+| `brush-core` | `0.6.0` | `MIT` | vendored crate LICENSE | `licenses/1c2618836a777ebc734928c5a8b3aba0e98a7726d88cb7bdb227c7889e86e902.txt` | `vendor/brush-core/LICENSE` |
 | `brush-coreutils-builtins` | `0.2.0` | `MIT` | crate source file | `licenses/1c2618836a777ebc734928c5a8b3aba0e98a7726d88cb7bdb227c7889e86e902.txt` | `LICENSE` |
 | `brush-interactive` | `0.5.0` | `MIT` | crate source file | `licenses/1c2618836a777ebc734928c5a8b3aba0e98a7726d88cb7bdb227c7889e86e902.txt` | `LICENSE` |
 | `brush-parser` | `0.5.0` | `MIT` | crate source file | `licenses/1c2618836a777ebc734928c5a8b3aba0e98a7726d88cb7bdb227c7889e86e902.txt` | `LICENSE` |

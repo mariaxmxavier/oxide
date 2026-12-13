@@ -43,9 +43,9 @@
       "scope": "source",
       "path": "cli/tests/lifecycle.rs",
       "pattern": "rtk",
-      "count": 19,
+      "count": 135,
       "disposition": "legacy-migration",
-      "reason": "Migration fixtures for the retired oxide-rtk.exe hooks and the unrelated rtk.exe that must survive uninstall.",
+      "reason": "Current RTK integration tests (the bulk of the hits) plus migration fixtures for the retired oxide-rtk.exe hooks and the unrelated rtk.exe that must survive uninstall.",
       "owner": "CLI track (Plan Task 3)"
     },
     {
@@ -218,6 +218,249 @@
       "disposition": "historical-log",
       "reason": "Same infrastructure test log; mentions the Codex configuration of an earlier run.",
       "owner": "integrations track"
+    },
+    {
+      "scope": "source",
+      "path": "cli/src/application/services/install.rs",
+      "pattern": "rtk",
+      "count": 22,
+      "disposition": "current-integration",
+      "reason": "Oxide's live, current RTK integration: Oxide installs, configures and invokes the independent rtk.exe tool. This is the current product name, not the retired oxide-rtk helper.",
+      "owner": "CLI track"
+    },
+    {
+      "scope": "source",
+      "path": "cli/src/application/steps.rs",
+      "pattern": "rtk",
+      "count": 12,
+      "disposition": "current-integration",
+      "reason": "Oxide's live, current RTK integration: Oxide installs, configures and invokes the independent rtk.exe tool. This is the current product name, not the retired oxide-rtk helper.",
+      "owner": "CLI track"
+    },
+    {
+      "scope": "source",
+      "path": "cli/src/application/steps/env.rs",
+      "pattern": "rtk",
+      "count": 21,
+      "disposition": "current-integration",
+      "reason": "Oxide's live, current RTK integration: Oxide installs, configures and invokes the independent rtk.exe tool. This is the current product name, not the retired oxide-rtk helper.",
+      "owner": "CLI track"
+    },
+    {
+      "scope": "source",
+      "path": "cli/src/application/steps/rtk_setup.rs",
+      "pattern": "rtk",
+      "count": 53,
+      "disposition": "current-integration",
+      "reason": "Oxide's live, current RTK integration: Oxide installs, configures and invokes the independent rtk.exe tool. This is the current product name, not the retired oxide-rtk helper.",
+      "owner": "CLI track"
+    },
+    {
+      "scope": "source",
+      "path": "cli/src/application/steps/rtk.rs",
+      "pattern": "rtk",
+      "count": 55,
+      "disposition": "current-integration",
+      "reason": "Oxide's live, current RTK integration: Oxide installs, configures and invokes the independent rtk.exe tool. This is the current product name, not the retired oxide-rtk helper.",
+      "owner": "CLI track"
+    },
+    {
+      "scope": "source",
+      "path": "cli/src/domain.rs",
+      "pattern": "rtk",
+      "count": 1,
+      "disposition": "current-integration",
+      "reason": "Oxide's live, current RTK integration: Oxide installs, configures and invokes the independent rtk.exe tool. This is the current product name, not the retired oxide-rtk helper.",
+      "owner": "CLI track"
+    },
+    {
+      "scope": "source",
+      "path": "cli/src/domain/env.rs",
+      "pattern": "rtk",
+      "count": 3,
+      "disposition": "current-integration",
+      "reason": "Oxide's live, current RTK integration: Oxide installs, configures and invokes the independent rtk.exe tool. This is the current product name, not the retired oxide-rtk helper.",
+      "owner": "CLI track"
+    },
+    {
+      "scope": "source",
+      "path": "cli/src/domain/layout.rs",
+      "pattern": "rtk",
+      "count": 14,
+      "disposition": "current-integration",
+      "reason": "Oxide's live, current RTK integration: Oxide installs, configures and invokes the independent rtk.exe tool. This is the current product name, not the retired oxide-rtk helper.",
+      "owner": "CLI track"
+    },
+    {
+      "scope": "source",
+      "path": "cli/src/domain/rtk.rs",
+      "pattern": "rtk",
+      "count": 21,
+      "disposition": "current-integration",
+      "reason": "Oxide's live, current RTK integration: Oxide installs, configures and invokes the independent rtk.exe tool. This is the current product name, not the retired oxide-rtk helper.",
+      "owner": "CLI track"
+    },
+    {
+      "scope": "source",
+      "path": "cli/src/domain/step.rs",
+      "pattern": "rtk",
+      "count": 19,
+      "disposition": "current-integration",
+      "reason": "Oxide's live, current RTK integration: Oxide installs, configures and invokes the independent rtk.exe tool. This is the current product name, not the retired oxide-rtk helper.",
+      "owner": "CLI track"
+    },
+    {
+      "scope": "source",
+      "path": "cli/src/entrypoints/cli.rs",
+      "pattern": "rtk",
+      "count": 31,
+      "disposition": "current-integration",
+      "reason": "Oxide's live, current RTK integration: Oxide installs, configures and invokes the independent rtk.exe tool. This is the current product name, not the retired oxide-rtk helper.",
+      "owner": "CLI track"
+    },
+    {
+      "scope": "source",
+      "path": "integrations/shell/src/entrypoints/cli.rs",
+      "pattern": "rtk",
+      "count": 1,
+      "disposition": "current-integration",
+      "reason": "Oxide's live, current RTK integration: Oxide installs, configures and invokes the independent rtk.exe tool. This is the current product name, not the retired oxide-rtk helper.",
+      "owner": "integrations track"
+    },
+    {
+      "scope": "source",
+      "path": "integrations/shell/src/entrypoints/mcp_server.rs",
+      "pattern": "rtk",
+      "count": 1,
+      "disposition": "current-integration",
+      "reason": "Oxide's live, current RTK integration: Oxide installs, configures and invokes the independent rtk.exe tool. This is the current product name, not the retired oxide-rtk helper.",
+      "owner": "integrations track"
+    },
+    {
+      "scope": "source",
+      "path": "integrations/shell/src/infrastructure.rs",
+      "pattern": "rtk",
+      "count": 1,
+      "disposition": "current-integration",
+      "reason": "Oxide's live, current RTK integration: Oxide installs, configures and invokes the independent rtk.exe tool. This is the current product name, not the retired oxide-rtk helper.",
+      "owner": "integrations track"
+    },
+    {
+      "scope": "source",
+      "path": "integrations/shell/src/infrastructure/agents/claude/hook.rs",
+      "pattern": "rtk",
+      "count": 2,
+      "disposition": "current-integration",
+      "reason": "Oxide's live, current RTK integration: Oxide installs, configures and invokes the independent rtk.exe tool. This is the current product name, not the retired oxide-rtk helper.",
+      "owner": "integrations track"
+    },
+    {
+      "scope": "source",
+      "path": "integrations/shell/src/infrastructure/mcp/bash.rs",
+      "pattern": "rtk",
+      "count": 1,
+      "disposition": "current-integration",
+      "reason": "Oxide's live, current RTK integration: Oxide installs, configures and invokes the independent rtk.exe tool. This is the current product name, not the retired oxide-rtk helper.",
+      "owner": "integrations track"
+    },
+    {
+      "scope": "source",
+      "path": "integrations/shell/src/infrastructure/rtk.rs",
+      "pattern": "rtk",
+      "count": 24,
+      "disposition": "current-integration",
+      "reason": "Oxide's live, current RTK integration: Oxide installs, configures and invokes the independent rtk.exe tool. This is the current product name, not the retired oxide-rtk helper.",
+      "owner": "integrations track"
+    },
+    {
+      "scope": "source",
+      "path": "integrations/shell/tests/domain/tool_path.rs",
+      "pattern": "rtk",
+      "count": 17,
+      "disposition": "current-integration",
+      "reason": "Oxide's live, current RTK integration: Oxide installs, configures and invokes the independent rtk.exe tool. This is the current product name, not the retired oxide-rtk helper.",
+      "owner": "integrations track"
+    },
+    {
+      "scope": "source",
+      "path": "integrations/shell/tests/infrastructure/agents/claude/hook.rs",
+      "pattern": "rtk",
+      "count": 35,
+      "disposition": "current-integration",
+      "reason": "Oxide's live, current RTK integration: Oxide installs, configures and invokes the independent rtk.exe tool. This is the current product name, not the retired oxide-rtk helper.",
+      "owner": "integrations track"
+    },
+    {
+      "scope": "source",
+      "path": "integrations/shell/tests/infrastructure/mcp_server/bash.rs",
+      "pattern": "rtk",
+      "count": 2,
+      "disposition": "current-integration",
+      "reason": "Oxide's live, current RTK integration: Oxide installs, configures and invokes the independent rtk.exe tool. This is the current product name, not the retired oxide-rtk helper.",
+      "owner": "integrations track"
+    },
+    {
+      "scope": "source",
+      "path": "integrations/shell/tests/infrastructure/rtk/mod.rs",
+      "pattern": "rtk",
+      "count": 20,
+      "disposition": "current-integration",
+      "reason": "Oxide's live, current RTK integration: Oxide installs, configures and invokes the independent rtk.exe tool. This is the current product name, not the retired oxide-rtk helper.",
+      "owner": "integrations track"
+    },
+    {
+      "scope": "source",
+      "path": "README.md",
+      "pattern": "rtk",
+      "count": 48,
+      "disposition": "current-integration",
+      "reason": "Oxide's live, current RTK integration: Oxide installs, configures and invokes the independent rtk.exe tool. This is the current product name, not the retired oxide-rtk helper.",
+      "owner": "docs"
+    },
+    {
+      "scope": "source",
+      "path": "runtime/tests/fixtures/native.rs",
+      "pattern": "rtk",
+      "count": 5,
+      "disposition": "current-integration",
+      "reason": "Oxide's live, current RTK integration: Oxide installs, configures and invokes the independent rtk.exe tool. This is the current product name, not the retired oxide-rtk helper.",
+      "owner": "runtime track"
+    },
+    {
+      "scope": "source",
+      "path": "runtime/tests/windows_contract.rs",
+      "pattern": "rtk",
+      "count": 43,
+      "disposition": "current-integration",
+      "reason": "Oxide's live, current RTK integration: Oxide installs, configures and invokes the independent rtk.exe tool. This is the current product name, not the retired oxide-rtk helper.",
+      "owner": "runtime track"
+    },
+    {
+      "scope": "source",
+      "path": "cli/src/application/steps/codex_bash.rs",
+      "pattern": "codex-fork-checkout",
+      "count": 1,
+      "disposition": "current-integration",
+      "reason": "States that Oxide works with stock Codex and needs no Codex fork. The match is a negation of the retired fork, not a use of it.",
+      "owner": "CLI track"
+    },
+    {
+      "scope": "source",
+      "path": "integrations/shell/src/infrastructure/agents/codex/shell_doctor.rs",
+      "pattern": "codex-fork-checkout",
+      "count": 1,
+      "disposition": "current-integration",
+      "reason": "States that Oxide works with stock Codex and needs no Codex fork. The match is a negation of the retired fork, not a use of it.",
+      "owner": "integrations track"
+    },
+    {
+      "scope": "source",
+      "path": "README.md",
+      "pattern": "codex-fork-checkout",
+      "count": 1,
+      "disposition": "current-integration",
+      "reason": "States that Oxide works with stock Codex and needs no Codex fork. The match is a negation of the retired fork, not a use of it.",
+      "owner": "docs"
     }
   ]
 }
