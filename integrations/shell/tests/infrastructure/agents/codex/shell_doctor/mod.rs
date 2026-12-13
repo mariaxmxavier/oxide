@@ -2,7 +2,7 @@
 //! an in-memory PATH store, so no real config, PATH or release is touched.
 
 use super::*;
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::error::Error;
 
 type TestResult = Result<(), Box<dyn Error>>;
@@ -20,7 +20,7 @@ impl MemoryPath {
     }
 }
 
-impl PathStore for MemoryPath {
+impl VariableStore for MemoryPath {
     fn read(&self) -> Option<String> {
         self.value.borrow().clone()
     }
@@ -30,25 +30,44 @@ impl PathStore for MemoryPath {
     }
 }
 
-/// In-memory user `CODEX_HOME`.
+/// In-memory user `CODEX_HOME`. An unreadable store fails every read, as when PowerShell
+/// cannot run, and counts the writes it receives.
 struct MemoryCodexHome {
-    value: RefCell<Option<String>>,
+    value: RefCell<String>,
+    readable: bool,
+    writes: Cell<usize>,
 }
 
 impl MemoryCodexHome {
+    /// A readable store; `None` means the variable is unset.
     fn new(value: Option<&str>) -> Self {
         Self {
-            value: RefCell::new(value.map(str::to_owned)),
+            value: RefCell::new(value.unwrap_or_default().to_owned()),
+            readable: true,
+            writes: Cell::new(0),
         }
+    }
+
+    fn unreadable(value: &str) -> Self {
+        Self {
+            value: RefCell::new(value.to_owned()),
+            readable: false,
+            writes: Cell::new(0),
+        }
+    }
+
+    fn writes(&self) -> usize {
+        self.writes.get()
     }
 }
 
-impl CodexHomeStore for MemoryCodexHome {
+impl VariableStore for MemoryCodexHome {
     fn read(&self) -> Option<String> {
-        self.value.borrow().clone()
+        self.readable.then(|| self.value.borrow().clone())
     }
     fn write(&self, value: &str) -> bool {
-        *self.value.borrow_mut() = Some(value.to_owned());
+        self.writes.set(self.writes.get() + 1);
+        *self.value.borrow_mut() = value.to_owned();
         true
     }
 }
@@ -351,7 +370,7 @@ fn unset_user_codex_home_is_drift_and_fixed_to_the_profile_codex_dir() -> TestRe
     let dry = run(&fx.paths, false, &fx.store(), &codex);
     assert_eq!(Fixture::check(&dry, "codex-home")?.status, Status::Drift);
     assert_eq!(dry.exit_code(), 1);
-    assert_eq!(codex.read(), None, "no fix means no write");
+    assert_eq!(codex.read().as_deref(), Some(""), "no fix means no write");
 
     let fixed = run(&fx.paths, true, &fx.store(), &codex);
     assert_eq!(Fixture::check(&fixed, "codex-home")?.status, Status::Fixed);
@@ -376,6 +395,24 @@ fn user_codex_home_already_set_is_kept_as_written() -> TestResult {
     let report = run(&fx.paths, true, &fx.store(), &codex);
     assert_eq!(Fixture::check(&report, "codex-home")?.status, Status::Ok);
     assert_eq!(codex.read().as_deref(), Some(r"D:\elsewhere\codex"));
+    Ok(())
+}
+
+#[test]
+fn unreadable_user_codex_home_is_drift_and_never_overwritten_by_fix() -> TestResult {
+    let fx = Fixture::new("codex-home-unreadable")?;
+    fx.install_release()?;
+    fx.make_codex_dir()?;
+    fx.install_shim()?;
+    fx.write_config(&fx.mcp_config())?;
+    let codex = MemoryCodexHome::unreadable(r"D:\kept\codex");
+
+    let report = run(&fx.paths, true, &fx.store(), &codex);
+    let check = Fixture::check(&report, "codex-home")?;
+    assert_eq!(check.status, Status::Drift, "{}", check.detail);
+    assert!(check.detail.contains("cannot read"), "{}", check.detail);
+    assert_eq!(codex.writes(), 0, "a failed read must not trigger a write");
+    assert_eq!(report.exit_code(), 1);
     Ok(())
 }
 

@@ -1,4 +1,4 @@
-//! User-environment access for the Claude doctor: reads and writes one `User` scope variable.
+//! User-environment access for the shell doctors: reads and writes one `User` scope variable.
 //! Production goes through PowerShell. A file-backed store stands in for it in tests, so they
 //! never touch the real user environment.
 
@@ -49,11 +49,15 @@ impl VariableStore for UserEnvironmentVariable {
     }
 
     fn write(&self, value: &str) -> bool {
+        // PowerShell output must not reach the doctor's stdout (one JSON object) or stderr (one
+        // line), so both streams are discarded.
         Command::new("powershell.exe")
             .args(["-NoProfile", "-NonInteractive", "-Command", WRITE_SCRIPT])
             .env(NAME_VARIABLE, self.name)
             .env(VALUE_VARIABLE, value)
             .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
             .status()
             .is_ok_and(|status| status.success())
     }

@@ -20,8 +20,10 @@ use toml_edit::{DocumentMut, Item};
 
 use self::lock::DoctorLock;
 pub(crate) use self::user_path::same_path;
-pub use self::user_path::{CodexHomeStore, PathStore, UserCodexHome, UserEnvironmentPath};
 use self::user_path::{entries, expand, normalize, with_front};
+use crate::infrastructure::doctor::environment::VariableStore;
+use crate::infrastructure::doctor::report::{self, drift, fixed, ok};
+pub use crate::infrastructure::doctor::report::{Check, Status};
 
 /// Name of the MCP server registered in Codex `config.toml`.
 pub const MCP_SERVER: &str = "oxide-bash";
@@ -35,38 +37,6 @@ const SHIM: &str = "codex.exe";
 const SHIM_SOURCE: &str = "oxide-codex.exe";
 /// File name of this executable inside `~/.oxide/bin`; the MCP server command.
 const SHELL_BINARY: &str = "oxide-shell.exe";
-
-/// Outcome of one check.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Status {
-    /// The check passes.
-    Ok,
-    /// The check failed and `--fix` repaired it.
-    Fixed,
-    /// The check fails.
-    Drift,
-}
-
-impl Status {
-    const fn word(self) -> &'static str {
-        match self {
-            Self::Ok => "ok",
-            Self::Fixed => "fixed",
-            Self::Drift => "drift",
-        }
-    }
-}
-
-/// One named check and its result.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Check {
-    /// Stable identifier, used in JSON output and drift reports.
-    pub id: &'static str,
-    /// Result of the check.
-    pub status: Status,
-    /// Human-readable detail.
-    pub detail: String,
-}
 
 /// Directories the doctor works in. Tests point both at temporary directories.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -92,19 +62,13 @@ impl Report {
     /// Overall status: drift if any check drifted, else fixed if any was fixed, else ok.
     #[must_use]
     pub fn overall(&self) -> Status {
-        if self.checks.iter().any(|c| c.status == Status::Drift) {
-            Status::Drift
-        } else if self.checks.iter().any(|c| c.status == Status::Fixed) {
-            Status::Fixed
-        } else {
-            Status::Ok
-        }
+        report::overall(&self.checks)
     }
 
     /// Process exit code: 1 when drift remains, else 0.
     #[must_use]
     pub fn exit_code(&self) -> i32 {
-        i32::from(self.overall() == Status::Drift)
+        report::exit_code(&self.checks)
     }
 
     /// The one human line printed on stderr.
@@ -114,47 +78,33 @@ impl Report {
             || "<no active release>".to_owned(),
             |p| p.display().to_string(),
         );
-        let state = match self.overall() {
-            Status::Ok => "ok".to_owned(),
-            Status::Fixed => "fixed".to_owned(),
-            Status::Drift => {
-                let problems: Vec<String> = self
-                    .checks
-                    .iter()
-                    .filter(|c| c.status == Status::Drift)
-                    .map(|c| format!("{}: {}", c.id, c.detail))
-                    .collect();
-                format!("drift: {}", problems.join("; "))
-            }
-        };
-        format!("oxide: codex shell -> {shell} via PATH shim + MCP oxide-bash ({state})")
+        format!(
+            "oxide: codex shell -> {shell} via PATH shim + MCP oxide-bash ({})",
+            report::state(&self.checks)
+        )
     }
 
     /// The JSON object printed on stdout.
     #[must_use]
     pub fn to_json(&self) -> Value {
-        let checks: Vec<Value> = self
-            .checks
-            .iter()
-            .map(|c| json!({"id": c.id, "status": c.status.word(), "detail": c.detail}))
-            .collect();
         json!({
             "ok": self.overall() != Status::Drift,
             "status": self.overall().word(),
             "codex_shell": self.bash.as_ref().map(|p| p.display().to_string()),
-            "checks": checks,
+            "checks": report::checks_json(&self.checks),
             "line": self.human_line(),
         })
     }
 }
 
-/// Runs every check. With `fix`, repairs what it can through `store` and the config file.
+/// Runs every check. With `fix`, repairs what it can through the two stores (the user PATH and
+/// the user `CODEX_HOME`) and the config file.
 #[must_use]
 pub fn run(
     paths: &Paths,
     fix: bool,
-    store: &dyn PathStore,
-    codex_home: &dyn CodexHomeStore,
+    path_store: &dyn VariableStore,
+    codex_home_store: &dyn VariableStore,
 ) -> Report {
     // Only one `--fix` at a time: concurrent SessionStart hooks would otherwise race on
     // config.toml and the user PATH. When the lock is busy, report drift instead of fixing.
@@ -180,10 +130,14 @@ pub fn run(
 
     checks.push(check_active_bash(bash.as_deref()));
     checks.push(check_shim(&oxide_bin, release_bin.as_deref(), fix));
-    checks.push(check_path_order(&oxide_bin, store, fix));
+    checks.push(check_path_order(&oxide_bin, path_store, fix));
     checks.push(check_mcp(paths, fix));
     checks.push(check_stale_shell_path(paths, release_bin.as_deref(), fix));
-    checks.push(check_codex_home(&paths.profile_codex, codex_home, fix));
+    checks.push(check_codex_home(
+        &paths.profile_codex,
+        codex_home_store,
+        fix,
+    ));
     drop(lock);
     Report { bash, checks }
 }
@@ -257,7 +211,7 @@ fn files_equal(left: &Path, right: &Path) -> bool {
     }
 }
 
-fn check_path_order(oxide_bin: &Path, store: &dyn PathStore, fix: bool) -> Check {
+fn check_path_order(oxide_bin: &Path, store: &dyn VariableStore, fix: bool) -> Check {
     let Some(value) = store.read() else {
         return drift("path-order", "cannot read the user PATH".into());
     };
@@ -422,9 +376,17 @@ fn check_stale_shell_path(paths: &Paths, release_bin: Option<&Path>, fix: bool) 
 
 /// The user `CODEX_HOME` must be set so that Oxide bash processes can find Codex's home.
 /// A value already set is kept as written; when it is unset, `--fix` sets it to `profile`.
-fn check_codex_home(profile: &Path, store: &dyn CodexHomeStore, fix: bool) -> Check {
+/// A value that cannot be read is reported as drift and never written: it may well be set.
+fn check_codex_home(profile: &Path, store: &dyn VariableStore, fix: bool) -> Check {
     const ID: &str = "codex-home";
-    if let Some(value) = store.read() {
+    let Some(value) = store.read() else {
+        return drift(
+            ID,
+            "cannot read the user CODEX_HOME; leaving it unchanged".into(),
+        );
+    };
+    let value = value.trim();
+    if !value.is_empty() {
         return ok(ID, format!("CODEX_HOME={value}"));
     }
     let problem = format!(
@@ -461,30 +423,6 @@ fn write_config(config: &Path, text: &str) -> io::Result<()> {
     fs::rename(&temp, config).inspect_err(|_| {
         let _ = fs::remove_file(&temp);
     })
-}
-
-fn ok(id: &'static str, detail: String) -> Check {
-    Check {
-        id,
-        status: Status::Ok,
-        detail,
-    }
-}
-
-fn fixed(id: &'static str, detail: String) -> Check {
-    Check {
-        id,
-        status: Status::Fixed,
-        detail,
-    }
-}
-
-fn drift(id: &'static str, detail: String) -> Check {
-    Check {
-        id,
-        status: Status::Drift,
-        detail,
-    }
 }
 
 #[cfg(test)]

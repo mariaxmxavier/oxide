@@ -1,16 +1,20 @@
 //! `oxide-shell doctor claude [--fix] [--no-log]`.
 //!
 //! Prints one JSON object on stdout and one human line on stderr. Exit 0 when everything is
-//! ok or was fixed, 1 when drift remains, 2 for a usage error. `OXIDE_DOCTOR_USER_ENV_FILE`
-//! replaces the user environment with a file, so tests never write the real one.
+//! ok or was fixed, 1 when drift remains, 2 for a usage error.
+//!
+//! Test-only seam: when `OXIDE_DOCTOR_USER_ENV_FILE` is set, a file replaces the user
+//! environment, so tests never write the real one. Production runs must leave it unset; the
+//! seam is documented in `integrations/shell/README.md`.
 
 use std::env;
 use std::path::PathBuf;
 
-use super::codex_doctor::home_dir;
-use crate::infrastructure::agents::claude::shell_doctor::{
-    self, FileVariable, UserEnvironmentVariable, VARIABLE, VariableStore,
+use crate::infrastructure::agents::claude::shell_doctor::{self, VARIABLE};
+use crate::infrastructure::doctor::environment::{
+    FileVariable, UserEnvironmentVariable, VariableStore,
 };
+use crate::infrastructure::platform::windows::environment::home_dir;
 
 /// Usage line printed after a usage error.
 pub const DOCTOR_USAGE: &str = "usage: oxide-shell doctor claude [--fix] [--no-log]";

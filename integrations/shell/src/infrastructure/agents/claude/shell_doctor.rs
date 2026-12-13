@@ -1,21 +1,20 @@
 //! `oxide-shell doctor claude`: checks, and with `--fix` repairs, that Claude Code runs the
 //! active Oxide Bash. Claude Code reads `CLAUDE_CODE_GIT_BASH_PATH`; when that names a missing
-//! or removed release, Claude Code silently falls back to auto-detecting Git Bash.
+//! or removed release, Claude Code silently auto-detects a different bash instead.
 //!
 //! Checks: the active release has `bash.exe`, and the user `CLAUDE_CODE_GIT_BASH_PATH` names
 //! it. The report mirrors the Codex doctor's shape (`ok`, `status`, `claude_shell`, `checks`,
 //! `line`).
 
-mod user_env;
-
 use std::path::{Path, PathBuf};
 
 use serde_json::{Value, json};
 
-pub use self::user_env::{FileVariable, UserEnvironmentVariable, VariableStore};
 use crate::infrastructure::agents::codex::shell_doctor::{
-    Check, Status, active_bash, lock::DoctorLock, same_path,
+    active_bash, lock::DoctorLock, same_path,
 };
+use crate::infrastructure::doctor::environment::VariableStore;
+use crate::infrastructure::doctor::report::{self, Check, Status, drift, fixed, ok};
 
 /// Claude Code environment variable that selects the bash it runs.
 pub const VARIABLE: &str = "CLAUDE_CODE_GIT_BASH_PATH";
@@ -35,19 +34,13 @@ impl Report {
     /// Overall status: drift if any check drifted, else fixed if any was fixed, else ok.
     #[must_use]
     pub fn overall(&self) -> Status {
-        if self.checks.iter().any(|c| c.status == Status::Drift) {
-            Status::Drift
-        } else if self.checks.iter().any(|c| c.status == Status::Fixed) {
-            Status::Fixed
-        } else {
-            Status::Ok
-        }
+        report::overall(&self.checks)
     }
 
     /// Process exit code: 1 when drift remains, else 0.
     #[must_use]
     pub fn exit_code(&self) -> i32 {
-        i32::from(self.overall() == Status::Drift)
+        report::exit_code(&self.checks)
     }
 
     /// The one human line printed on stderr.
@@ -57,35 +50,20 @@ impl Report {
             || "<no active release>".to_owned(),
             |p| p.display().to_string(),
         );
-        let state = match self.overall() {
-            Status::Ok => "ok".to_owned(),
-            Status::Fixed => "fixed".to_owned(),
-            Status::Drift => {
-                let problems: Vec<String> = self
-                    .checks
-                    .iter()
-                    .filter(|c| c.status == Status::Drift)
-                    .map(|c| format!("{}: {}", c.id, c.detail))
-                    .collect();
-                format!("drift: {}", problems.join("; "))
-            }
-        };
-        format!("oxide: claude shell -> {shell} via {VARIABLE} ({state})")
+        format!(
+            "oxide: claude shell -> {shell} via {VARIABLE} ({})",
+            report::state(&self.checks)
+        )
     }
 
     /// The JSON object printed on stdout.
     #[must_use]
     pub fn to_json(&self) -> Value {
-        let checks: Vec<Value> = self
-            .checks
-            .iter()
-            .map(|c| json!({"id": c.id, "status": word(c.status), "detail": c.detail}))
-            .collect();
         json!({
             "ok": self.overall() != Status::Drift,
-            "status": word(self.overall()),
+            "status": self.overall().word(),
             "claude_shell": self.bash.as_ref().map(|p| p.display().to_string()),
-            "checks": checks,
+            "checks": report::checks_json(&self.checks),
             "line": self.human_line(),
         })
     }
@@ -131,7 +109,7 @@ fn check_variable(bash: Option<&Path>, store: &dyn VariableStore, fix: bool) -> 
     };
     let value = value.trim();
     let problem = if value.is_empty() {
-        format!("{VARIABLE} is not set; Claude Code would auto-detect Git Bash")
+        format!("{VARIABLE} is not set; Claude Code would auto-detect a different bash")
     } else if same_path(Path::new(value), bash) {
         return ok(ID, bash.display().to_string());
     } else {
@@ -147,37 +125,5 @@ fn check_variable(bash: Option<&Path>, store: &dyn VariableStore, fix: bool) -> 
         fixed(ID, format!("set {VARIABLE} to {}", bash.display()))
     } else {
         drift(ID, format!("{problem}; write failed"))
-    }
-}
-
-const fn word(status: Status) -> &'static str {
-    match status {
-        Status::Ok => "ok",
-        Status::Fixed => "fixed",
-        Status::Drift => "drift",
-    }
-}
-
-fn ok(id: &'static str, detail: String) -> Check {
-    Check {
-        id,
-        status: Status::Ok,
-        detail,
-    }
-}
-
-fn fixed(id: &'static str, detail: String) -> Check {
-    Check {
-        id,
-        status: Status::Fixed,
-        detail,
-    }
-}
-
-fn drift(id: &'static str, detail: String) -> Check {
-    Check {
-        id,
-        status: Status::Drift,
-        detail,
     }
 }

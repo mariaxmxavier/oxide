@@ -3,6 +3,7 @@
 //! May import `application`, `domain`, `std`, and the allowed external crates.
 
 pub mod agents;
+pub mod doctor;
 pub mod mcp;
 pub mod platform;
 pub mod rtk;

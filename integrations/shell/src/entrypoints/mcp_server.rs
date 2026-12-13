@@ -4,9 +4,9 @@
 use std::env;
 use std::io;
 
-use super::codex_doctor::home_dir;
 use crate::infrastructure::agents::claude::hook::CommandRewriter;
 use crate::infrastructure::mcp;
+use crate::infrastructure::platform::windows::environment::home_dir;
 use crate::infrastructure::rtk::RtkRewriter;
 
 /// Serves MCP requests until stdin closes. Returns the process exit code.

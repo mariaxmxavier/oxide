@@ -10,3 +10,11 @@ impl EnvironmentReader for ProcessEnvironment {
         std::env::var(name).ok()
     }
 }
+
+/// Returns the user's home directory, from `USERPROFILE` or `HOME`.
+#[must_use]
+pub fn home_dir() -> std::path::PathBuf {
+    std::env::var_os("USERPROFILE")
+        .or_else(|| std::env::var_os("HOME"))
+        .map_or_default(std::path::PathBuf::from)
+}

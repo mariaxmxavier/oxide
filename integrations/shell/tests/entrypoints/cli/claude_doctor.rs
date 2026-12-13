@@ -128,6 +128,25 @@ fn no_active_release_is_drift_and_nothing_is_redirected() {
 }
 
 #[test]
+fn busy_doctor_lock_reports_drift_and_writes_nothing() {
+    let sandbox = Sandbox::new("claude-doctor-busy");
+    install_active_release(&sandbox);
+    let env_file = sandbox.path("user-env.txt");
+    // A fresh lock file held by another run; the doctor waits for it, then gives up.
+    let lock = sandbox.path("home").join(".oxide").join("doctor.lock");
+    fs::write(&lock, "999999\n").unwrap_or_else(|error| unreachable!("{error}"));
+
+    let run = doctor_claude(&sandbox, &env_file, &["--fix"]);
+
+    assert_eq!(run.code, Some(1), "{}", run.json);
+    assert_eq!(check(&run, "doctor-lock")["status"], "drift");
+    assert!(
+        !env_file.exists(),
+        "a busy lock must not write the user variable"
+    );
+}
+
+#[test]
 fn unknown_flags_are_usage_errors() {
     let sandbox = Sandbox::new("claude-doctor-usage");
     let env_file = sandbox.path("user-env.txt");

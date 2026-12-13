@@ -6,9 +6,9 @@
 use std::env;
 use std::path::PathBuf;
 
-use crate::infrastructure::agents::codex::shell_doctor::{
-    self, Paths, UserCodexHome, UserEnvironmentPath,
-};
+use crate::infrastructure::agents::codex::shell_doctor::{self, Paths};
+use crate::infrastructure::doctor::environment::UserEnvironmentVariable;
+use crate::infrastructure::platform::windows::environment::home_dir;
 
 /// Usage line printed after a usage error.
 pub const DOCTOR_USAGE: &str =
@@ -29,7 +29,9 @@ pub fn run(args: &[String]) -> i32 {
         codex_home: options.codex_home.unwrap_or_else(default_codex_home),
         profile_codex: home_dir().join(".codex"),
     };
-    let report = shell_doctor::run(&paths, options.fix, &UserEnvironmentPath, &UserCodexHome);
+    let path_store = UserEnvironmentVariable { name: "Path" };
+    let codex_home_store = UserEnvironmentVariable { name: "CODEX_HOME" };
+    let report = shell_doctor::run(&paths, options.fix, &path_store, &codex_home_store);
     println!("{}", report.to_json());
     eprintln!("{}", report.human_line());
     report.exit_code()
@@ -66,14 +68,6 @@ fn parse(args: &[String]) -> Result<Options, String> {
         }
     }
     Ok(options)
-}
-
-/// Returns the user's home directory, from `USERPROFILE` or `HOME`.
-#[must_use]
-pub fn home_dir() -> PathBuf {
-    env::var_os("USERPROFILE")
-        .or_else(|| env::var_os("HOME"))
-        .map_or_default(PathBuf::from)
 }
 
 fn default_codex_home() -> PathBuf {
