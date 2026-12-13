@@ -1,3 +1,4 @@
+#Requires -Version 7.0
 <#
 .SYNOPSIS
 Focused tests for Stage-ReleasePackage.ps1. Uses only fake inputs under a temporary root.

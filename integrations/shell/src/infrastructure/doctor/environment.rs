@@ -1,6 +1,6 @@
 //! User-environment access for the shell doctors: reads and writes one `User` scope variable.
-//! Production goes through `pwsh` (PowerShell 7). A file-backed store stands in for it in tests, so they
-//! never touch the real user environment.
+//! Production goes through `pwsh` (PowerShell 7). A file-backed store stands in for it in
+//! tests, so they never touch the real user environment.
 
 use std::fs;
 use std::io;

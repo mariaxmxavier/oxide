@@ -1,3 +1,4 @@
+#Requires -Version 7.0
 <#
 .SYNOPSIS
 Focused tests for the third-party notice generator. Uses only temporary roots under the user temp folder.

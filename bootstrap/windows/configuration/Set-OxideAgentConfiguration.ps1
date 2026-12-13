@@ -1,3 +1,4 @@
+#Requires -Version 7.0
 <#
 .SYNOPSIS
 Configures Claude Code and Codex to use Oxide's Brush Bash runtime.

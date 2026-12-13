@@ -1,3 +1,4 @@
+#Requires -Version 7.0
 # Isolated PowerShell lifecycle acceptance. Run with:
 #   pwsh -NoProfile -File bootstrap/windows/tests/lifecycle.ps1
 #

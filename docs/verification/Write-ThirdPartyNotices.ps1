@@ -1,3 +1,4 @@
+#Requires -Version 7.0
 <#
 .SYNOPSIS
 Generates the candidate's locked third-party license-text bundle for every package in Cargo.lock.

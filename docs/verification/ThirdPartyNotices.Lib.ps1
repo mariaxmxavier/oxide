@@ -1,3 +1,4 @@
+#Requires -Version 7.0
 # Library for Write-ThirdPartyNotices.ps1. Dot-source it; it defines functions only.
 # Every package in Cargo.lock must resolve to license text. All failures are collected
 # during planning, and nothing is written unless the whole plan is complete.

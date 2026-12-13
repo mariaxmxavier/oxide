@@ -48,6 +48,8 @@ The CLI's report. The wrapper returns the exit status from Cargo or the CLI.
 .NOTES
 Requires PowerShell 7 (`pwsh`) and the Rust toolchain (cargo) on PATH.
 #>
+
+#Requires -Version 7.0
 [CmdletBinding(SupportsShouldProcess = $true, ConfirmImpact = 'Medium')]
 param(
     [ValidateSet('install', 'status', 'uninstall')]

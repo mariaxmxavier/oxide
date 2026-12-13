@@ -1,3 +1,4 @@
+#Requires -Version 7.0
 <#
 .SYNOPSIS
 Focused tests for Test-RetiredNames.ps1. Uses only temporary roots under the user temp folder.

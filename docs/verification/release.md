@@ -79,7 +79,7 @@ Product release failure rule: a match in a product path is a failure until it is
 
 The procedure, the reproducibility rules and the harness are documented here. The harness is not a measurement. No Sill release has been downloaded or run, and the benchmark remains open by user decision. Git Bash and Sill belong only in the isolated comparison environment described in `windows-shell.md`.
 
-The harness is `Measure-ShellBuildComparison.ps1`. It is intended to be saved verbatim as `docs/verification/Measure-ShellBuildComparison.ps1` by the owner of that path (outside this track). Its behavior, checked with PowerShell 5.1-compatible syntax and a smoke test that used `powershell.exe` as the test shell in a temporary directory:
+The harness is `Measure-ShellBuildComparison.ps1`. It is intended to be saved verbatim as `docs/verification/Measure-ShellBuildComparison.ps1` by the owner of that path (outside this track). Its behavior, checked with PowerShell 7 (`pwsh`) and a smoke test that used `pwsh` as the test shell in a temporary directory:
 
 - Refuses an existing output directory, so raw results are never overwritten.
 - Runs each shell as a child process with the same workload command, shuffles shell order per sample with a recorded seed, and times only the shell process.
