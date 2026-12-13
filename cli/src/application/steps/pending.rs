@@ -55,7 +55,7 @@ pub fn load(cx: &Context<'_>) -> Result<Vec<Payload>, String> {
         ));
     }
     for release in &pending.releases {
-        release.validate()?;
+        release.validate_recorded()?;
     }
     Ok(pending.releases)
 }

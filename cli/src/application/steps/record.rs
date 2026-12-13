@@ -58,7 +58,7 @@ impl InstallRecord {
                 record.schema
             ));
         }
-        record.active.validate()?;
+        record.active.validate_recorded()?;
         Ok(record)
     }
 

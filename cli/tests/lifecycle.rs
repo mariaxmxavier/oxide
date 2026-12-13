@@ -1615,6 +1615,48 @@ fn upgrade_publishes_the_new_release_and_removes_the_old_one_only_after_commit()
 }
 
 #[test]
+fn upgrade_from_a_record_written_before_the_codex_shim_keeps_the_old_release_pending() -> TestResult
+{
+    let rig = Rig::new()?;
+    ensure_no_failure(&rig.install(&Options::default()))?;
+    let previous = rig.record()?.ok_or("no record")?.active.id;
+    name_release_in_codex(&rig.codex_config(), &rig.bash_for(&previous))?;
+
+    // A release and record written before `bin/oxide-codex.exe` existed.
+    fs::remove_file(
+        rig.release_dir(&previous)
+            .join("bin")
+            .join("oxide-codex.exe"),
+    )?;
+    let record_path = rig.home.join(".oxide").join("install.json");
+    let mut doc: serde_json::Value = serde_json::from_str(&fs::read_to_string(&record_path)?)?;
+    doc["active"]["files"]
+        .as_object_mut()
+        .ok_or("the record lists no files")?
+        .remove("bin/oxide-codex.exe");
+    fs::write(&record_path, serde_json::to_string_pretty(&doc)?)?;
+
+    rig.write_build("v2")?;
+    ensure_no_failure(&rig.install(&Options::default()))?;
+    let record = rig.record()?.ok_or("no record")?;
+    ensure(
+        record.active.id != previous,
+        "the record still names the old release",
+    )?;
+    ensure(
+        rig.release_dir(&previous)
+            .join("bin")
+            .join("bash.exe")
+            .is_file(),
+        "the old release that Codex names was removed",
+    )?;
+    ensure(
+        rig.pending_file().is_file(),
+        "the old release was not listed as pending",
+    )
+}
+
+#[test]
 fn a_held_lock_refuses_a_concurrent_install_without_writing() -> TestResult {
     let rig = Rig::new()?;
     let guard = rig.state.lock(&rig.home.join(".oxide"))?;

@@ -147,12 +147,29 @@ impl Payload {
     /// Returns a message when the record lacks a required file, names an unexpected file or
     /// holds a malformed digest.
     pub fn validate(&self) -> Result<(), String> {
+        self.check(false)
+    }
+
+    /// Like [`Self::validate`], for a release read back from a record. A release written before
+    /// the PATH shim existed has no `bin/oxide-codex.exe`, and it must stay readable for rollback,
+    /// retention and the sweep.
+    ///
+    /// # Errors
+    /// Returns a message for the same reasons as [`Self::validate`], except a missing shim.
+    pub fn validate_recorded(&self) -> Result<(), String> {
+        self.check(true)
+    }
+
+    fn check(&self, recorded: bool) -> Result<(), String> {
+        let shim = format!("bin/{OXIDE_CODEX}");
         let required = BINARIES
             .iter()
             .map(|name| format!("bin/{name}"))
             .chain(DOCUMENTS.iter().map(|(_, name)| (*name).to_owned()))
             .collect::<Vec<_>>();
-        let required_present = required.iter().all(|key| self.files.contains_key(key));
+        let required_present = required
+            .iter()
+            .all(|key| self.files.contains_key(key) || (recorded && *key == shim));
         let only_known = self.files.iter().all(|(key, hash)| {
             (required.contains(key) || license_digest(key).is_some()) && is_digest(hash)
         });
@@ -219,7 +236,7 @@ impl Payload {
     /// # Errors
     /// Returns the file system error for a file that cannot be removed.
     pub fn remove(&self, cx: &Context<'_>) -> Result<(), String> {
-        self.validate()?;
+        self.validate_recorded()?;
         let dir = self.dir(&cx.layout);
         for (name, expected) in &self.files {
             let file = dir.join(name);
@@ -479,6 +496,15 @@ mod tests {
         let mut payload = complete("licenses/x");
         payload.files.remove("licenses/x");
         assert!(payload.validate().is_ok());
+    }
+
+    #[test]
+    fn a_recorded_release_without_the_shim_is_readable_but_a_new_one_is_not() {
+        let mut payload = complete("licenses/x");
+        payload.files.remove("licenses/x");
+        payload.files.remove(&format!("bin/{OXIDE_CODEX}"));
+        assert!(payload.validate_recorded().is_ok());
+        assert!(payload.validate().is_err());
     }
 
     #[test]
