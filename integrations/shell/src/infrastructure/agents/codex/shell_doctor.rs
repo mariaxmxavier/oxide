@@ -4,7 +4,9 @@
 //! Checks: the active release has `bash.exe`; `~/.oxide/bin/codex.exe` is the current PATH
 //! shim; the user PATH puts `~/.oxide/bin` before the directory of the real Codex; the Codex
 //! config registers the `oxide-bash` MCP server; and no stale Oxide-owned `[windows]
-//! shell_path` remains (stock Codex does not read it).
+//! shell_path` remains (stock Codex does not read it); and the user `CODEX_HOME` is set, so
+//! Codex session discovery works from any Oxide bash process (`--fix` sets it to the profile's
+//! `.codex` when it is unset).
 
 pub(crate) mod lock;
 mod user_path;
@@ -18,7 +20,7 @@ use toml_edit::{DocumentMut, Item};
 
 use self::lock::DoctorLock;
 pub(crate) use self::user_path::same_path;
-pub use self::user_path::{PathStore, UserEnvironmentPath};
+pub use self::user_path::{CodexHomeStore, PathStore, UserCodexHome, UserEnvironmentPath};
 use self::user_path::{entries, expand, normalize, with_front};
 
 /// Name of the MCP server registered in Codex `config.toml`.
@@ -73,6 +75,8 @@ pub struct Paths {
     pub oxide_home: PathBuf,
     /// Codex home holding `config.toml`.
     pub codex_home: PathBuf,
+    /// `%USERPROFILE%\.codex`: the value `--fix` gives the user `CODEX_HOME` when it is unset.
+    pub profile_codex: PathBuf,
 }
 
 /// Full result of one doctor run.
@@ -146,7 +150,12 @@ impl Report {
 
 /// Runs every check. With `fix`, repairs what it can through `store` and the config file.
 #[must_use]
-pub fn run(paths: &Paths, fix: bool, store: &dyn PathStore) -> Report {
+pub fn run(
+    paths: &Paths,
+    fix: bool,
+    store: &dyn PathStore,
+    codex_home: &dyn CodexHomeStore,
+) -> Report {
     // Only one `--fix` at a time: concurrent SessionStart hooks would otherwise race on
     // config.toml and the user PATH. When the lock is busy, report drift instead of fixing.
     let mut checks = Vec::new();
@@ -174,6 +183,7 @@ pub fn run(paths: &Paths, fix: bool, store: &dyn PathStore) -> Report {
     checks.push(check_path_order(&oxide_bin, store, fix));
     checks.push(check_mcp(paths, fix));
     checks.push(check_stale_shell_path(paths, release_bin.as_deref(), fix));
+    checks.push(check_codex_home(&paths.profile_codex, codex_home, fix));
     drop(lock);
     Report { bash, checks }
 }
@@ -408,6 +418,26 @@ fn check_stale_shell_path(paths: &Paths, release_bin: Option<&Path>, fix: bool) 
         Ok(()) => fixed(ID, "removed stale [windows] shell_path".into()),
         Err(error) => drift(ID, format!("{problem}; write failed: {error}")),
     }
+}
+
+/// The user `CODEX_HOME` must be set so that Oxide bash processes can find Codex's home.
+/// A value already set is kept as written; when it is unset, `--fix` sets it to `profile`.
+fn check_codex_home(profile: &Path, store: &dyn CodexHomeStore, fix: bool) -> Check {
+    const ID: &str = "codex-home";
+    if let Some(value) = store.read() {
+        return ok(ID, format!("CODEX_HOME={value}"));
+    }
+    let problem = format!(
+        "user CODEX_HOME is not set; Oxide bash needs it to find {}",
+        profile.display()
+    );
+    if !fix {
+        return drift(ID, problem);
+    }
+    if store.write(&profile.display().to_string()) {
+        return fixed(ID, format!("set user CODEX_HOME to {}", profile.display()));
+    }
+    drift(ID, format!("{problem}; write failed"))
 }
 
 /// Writes `config.toml` atomically (temp file in the same directory, then rename), keeping a
