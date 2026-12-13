@@ -30,6 +30,29 @@ impl PathStore for MemoryPath {
     }
 }
 
+/// In-memory user `CODEX_HOME`.
+struct MemoryCodexHome {
+    value: RefCell<Option<String>>,
+}
+
+impl MemoryCodexHome {
+    fn new(value: Option<&str>) -> Self {
+        Self {
+            value: RefCell::new(value.map(str::to_owned)),
+        }
+    }
+}
+
+impl CodexHomeStore for MemoryCodexHome {
+    fn read(&self) -> Option<String> {
+        self.value.borrow().clone()
+    }
+    fn write(&self, value: &str) -> bool {
+        *self.value.borrow_mut() = Some(value.to_owned());
+        true
+    }
+}
+
 struct Fixture {
     root: PathBuf,
     paths: Paths,
@@ -44,6 +67,7 @@ impl Fixture {
         let paths = Paths {
             oxide_home: root.join(".oxide"),
             codex_home: root.join(".codex"),
+            profile_codex: root.join("profile").join(".codex"),
         };
         fs::create_dir_all(&paths.codex_home)?;
         Ok(Self { root, paths })
@@ -104,6 +128,11 @@ impl Fixture {
         MemoryPath::new(Some(&self.user_path()))
     }
 
+    /// User `CODEX_HOME` already set to the profile's `.codex`, so the check is healthy.
+    fn codex_store(&self) -> MemoryCodexHome {
+        MemoryCodexHome::new(Some(&self.paths.profile_codex.display().to_string()))
+    }
+
     fn make_codex_dir(&self) -> io::Result<()> {
         fs::create_dir_all(self.codex_dir())?;
         fs::write(self.codex_dir().join("codex.cmd"), b"codex")
@@ -138,7 +167,7 @@ fn healthy_install_reports_ok_and_exit_zero() -> TestResult {
     fx.install_shim()?;
     fx.write_config(&fx.mcp_config())?;
 
-    let report = run(&fx.paths, false, &fx.store());
+    let report = run(&fx.paths, false, &fx.store(), &fx.codex_store());
     assert_eq!(report.overall(), Status::Ok, "{:?}", report.checks);
     assert_eq!(report.exit_code(), 0);
     assert!(
@@ -158,14 +187,14 @@ fn missing_mcp_registration_is_drift_without_fix_and_fixed_with_fix() -> TestRes
     fx.install_shim()?;
     fx.write_config("model = \"gpt\"\n")?;
 
-    let report = run(&fx.paths, false, &fx.store());
+    let report = run(&fx.paths, false, &fx.store(), &fx.codex_store());
     assert_eq!(
         Fixture::check(&report, "mcp-registration")?.status,
         Status::Drift
     );
     assert_eq!(report.exit_code(), 1);
 
-    let fixed = run(&fx.paths, true, &fx.store());
+    let fixed = run(&fx.paths, true, &fx.store(), &fx.codex_store());
     assert_eq!(
         Fixture::check(&fixed, "mcp-registration")?.status,
         Status::Fixed
@@ -200,7 +229,7 @@ fn stale_windows_shell_path_is_removed_only_when_non_active() -> TestResult {
         stale.display()
     ))?;
 
-    let report = run(&fx.paths, true, &fx.store());
+    let report = run(&fx.paths, true, &fx.store(), &fx.codex_store());
     assert_eq!(
         Fixture::check(&report, "stale-shell-path")?.status,
         Status::Fixed
@@ -221,7 +250,7 @@ fn stale_windows_shell_path_is_removed_only_when_non_active() -> TestResult {
         fx.mcp_config(),
         active.display()
     ))?;
-    let kept = run(&fx.paths, false, &fx.store());
+    let kept = run(&fx.paths, false, &fx.store(), &fx.codex_store());
     assert_eq!(
         Fixture::check(&kept, "stale-shell-path")?.status,
         Status::Ok
@@ -242,7 +271,7 @@ fn path_order_drift_is_fixed_by_moving_oxide_bin_to_front() -> TestResult {
         fx.oxide_bin().display()
     )));
 
-    let report = run(&fx.paths, true, &store);
+    let report = run(&fx.paths, true, &store, &fx.codex_store());
     assert_eq!(Fixture::check(&report, "path-order")?.status, Status::Fixed);
     let written = store.read().ok_or("written PATH")?;
     assert!(
@@ -260,11 +289,11 @@ fn shim_is_copied_from_release_when_missing_and_reported_when_not_fixable() -> T
     fx.make_codex_dir()?;
     fx.write_config(&fx.mcp_config())?;
 
-    let dry = run(&fx.paths, false, &fx.store());
+    let dry = run(&fx.paths, false, &fx.store(), &fx.codex_store());
     assert_eq!(Fixture::check(&dry, "codex-shim")?.status, Status::Drift);
     assert!(!fx.oxide_bin().join(SHIM).exists());
 
-    let fixed = run(&fx.paths, true, &fx.store());
+    let fixed = run(&fx.paths, true, &fx.store(), &fx.codex_store());
     assert_eq!(Fixture::check(&fixed, "codex-shim")?.status, Status::Fixed);
     assert_eq!(fs::read(fx.oxide_bin().join(SHIM))?, b"shim-v2");
     Ok(())
@@ -274,7 +303,7 @@ fn shim_is_copied_from_release_when_missing_and_reported_when_not_fixable() -> T
 fn missing_manifest_reports_no_active_release() -> TestResult {
     let fx = Fixture::new("manifest")?;
     fx.make_codex_dir()?;
-    let report = run(&fx.paths, false, &fx.store());
+    let report = run(&fx.paths, false, &fx.store(), &fx.codex_store());
     assert!(report.bash.is_none());
     assert_eq!(
         Fixture::check(&report, "active-bash")?.status,
@@ -292,7 +321,7 @@ fn unparseable_config_is_reported_not_overwritten() -> TestResult {
     fx.install_shim()?;
     fx.write_config("[mcp_servers\nbroken")?;
 
-    let report = run(&fx.paths, true, &fx.store());
+    let report = run(&fx.paths, true, &fx.store(), &fx.codex_store());
     assert_eq!(
         Fixture::check(&report, "mcp-registration")?.status,
         Status::Drift
@@ -308,6 +337,46 @@ fn expand_resolves_environment_references_and_keeps_unknown_ones() {
         PathBuf::from("%OXIDE_DOCTOR_UNSET_NAME%\\bin")
     );
     assert_eq!(expand("C:\\plain"), PathBuf::from("C:\\plain"));
+}
+
+#[test]
+fn unset_user_codex_home_is_drift_and_fixed_to_the_profile_codex_dir() -> TestResult {
+    let fx = Fixture::new("codex-home-unset")?;
+    fx.install_release()?;
+    fx.make_codex_dir()?;
+    fx.install_shim()?;
+    fx.write_config(&fx.mcp_config())?;
+    let codex = MemoryCodexHome::new(None);
+
+    let dry = run(&fx.paths, false, &fx.store(), &codex);
+    assert_eq!(Fixture::check(&dry, "codex-home")?.status, Status::Drift);
+    assert_eq!(dry.exit_code(), 1);
+    assert_eq!(codex.read(), None, "no fix means no write");
+
+    let fixed = run(&fx.paths, true, &fx.store(), &codex);
+    assert_eq!(Fixture::check(&fixed, "codex-home")?.status, Status::Fixed);
+    assert_eq!(
+        codex.read(),
+        Some(fx.paths.profile_codex.display().to_string()),
+        "CODEX_HOME points at %USERPROFILE%\\.codex, not the --codex-home override"
+    );
+    assert_eq!(fixed.exit_code(), 0);
+    Ok(())
+}
+
+#[test]
+fn user_codex_home_already_set_is_kept_as_written() -> TestResult {
+    let fx = Fixture::new("codex-home-kept")?;
+    fx.install_release()?;
+    fx.make_codex_dir()?;
+    fx.install_shim()?;
+    fx.write_config(&fx.mcp_config())?;
+    let codex = MemoryCodexHome::new(Some(r"D:\elsewhere\codex"));
+
+    let report = run(&fx.paths, true, &fx.store(), &codex);
+    assert_eq!(Fixture::check(&report, "codex-home")?.status, Status::Ok);
+    assert_eq!(codex.read().as_deref(), Some(r"D:\elsewhere\codex"));
+    Ok(())
 }
 
 #[test]

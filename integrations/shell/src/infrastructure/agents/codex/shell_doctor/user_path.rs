@@ -50,6 +50,61 @@ impl PathStore for UserEnvironmentPath {
     }
 }
 
+/// Reads and writes the user `CODEX_HOME` value. Implemented over the registry in production
+/// and by an in-memory store in tests.
+pub trait CodexHomeStore {
+    /// Returns the raw user `CODEX_HOME`, or `None` when it is unset or cannot be read.
+    fn read(&self) -> Option<String>;
+    /// Replaces the user `CODEX_HOME`; returns `false` when the write failed.
+    fn write(&self, value: &str) -> bool;
+}
+
+/// The Windows user `CODEX_HOME`, read and written through `powershell.exe`.
+pub struct UserCodexHome;
+
+const CODEX_HOME_READ_SCRIPT: &str = "[Environment]::GetEnvironmentVariable('CODEX_HOME','User')";
+const CODEX_HOME_WRITE_SCRIPT: &str =
+    "[Environment]::SetEnvironmentVariable('CODEX_HOME',$env:OXIDE_DOCTOR_CODEX_HOME,'User')";
+/// Variable that carries the new `CODEX_HOME` value, so no quoting is needed on the command line.
+const CODEX_HOME_VARIABLE: &str = "OXIDE_DOCTOR_CODEX_HOME";
+
+impl CodexHomeStore for UserCodexHome {
+    fn read(&self) -> Option<String> {
+        let output = Command::new("powershell.exe")
+            .args([
+                "-NoProfile",
+                "-NonInteractive",
+                "-Command",
+                CODEX_HOME_READ_SCRIPT,
+            ])
+            .stdin(Stdio::null())
+            .stderr(Stdio::null())
+            .output()
+            .ok()?;
+        if !output.status.success() {
+            return None;
+        }
+        let value = String::from_utf8_lossy(&output.stdout)
+            .trim_end_matches(['\r', '\n'])
+            .to_owned();
+        (!value.is_empty()).then_some(value)
+    }
+
+    fn write(&self, value: &str) -> bool {
+        Command::new("powershell.exe")
+            .args([
+                "-NoProfile",
+                "-NonInteractive",
+                "-Command",
+                CODEX_HOME_WRITE_SCRIPT,
+            ])
+            .env(CODEX_HOME_VARIABLE, value)
+            .stdin(Stdio::null())
+            .status()
+            .is_ok_and(|status| status.success())
+    }
+}
+
 /// Splits a PATH value into entries, keeping the separator-free raw text of each.
 #[must_use]
 pub fn entries(path_value: &str) -> Vec<String> {

@@ -6,7 +6,9 @@
 use std::env;
 use std::path::PathBuf;
 
-use crate::infrastructure::agents::codex::shell_doctor::{self, Paths, UserEnvironmentPath};
+use crate::infrastructure::agents::codex::shell_doctor::{
+    self, Paths, UserCodexHome, UserEnvironmentPath,
+};
 
 /// Usage line printed after a usage error.
 pub const DOCTOR_USAGE: &str =
@@ -25,8 +27,9 @@ pub fn run(args: &[String]) -> i32 {
     let paths = Paths {
         oxide_home: home_dir().join(".oxide"),
         codex_home: options.codex_home.unwrap_or_else(default_codex_home),
+        profile_codex: home_dir().join(".codex"),
     };
-    let report = shell_doctor::run(&paths, options.fix, &UserEnvironmentPath);
+    let report = shell_doctor::run(&paths, options.fix, &UserEnvironmentPath, &UserCodexHome);
     println!("{}", report.to_json());
     eprintln!("{}", report.human_line());
     report.exit_code()
