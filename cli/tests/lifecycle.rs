@@ -1374,6 +1374,96 @@ fn supported_agent_keeps_user_hooks_and_backs_up_the_previous_settings() -> Test
     )
 }
 
+/// The Herdr-tagged `SessionStart` group Herdr writes into Claude `settings.json`.
+fn herdr_claude_session_group() -> serde_json::Value {
+    serde_json::json!({
+        "matcher": "^(startup|resume|clear|compact|fork)$",
+        "hooks": [{
+            "type": "command",
+            "command": "\"C:/Users/u/.claude/hooks/herdr-agent-state.ps1\" session",
+            "timeout": 10
+        }]
+    })
+}
+
+/// The Herdr-tagged `SessionStart` group Herdr writes into Codex `hooks.json`.
+fn herdr_codex_session_group() -> serde_json::Value {
+    serde_json::json!({
+        "hooks": [{
+            "type": "command",
+            "command": "\"C:/Users/u/.codex/hooks/herdr-agent-state.ps1\" session",
+            "timeout": 10
+        }]
+    })
+}
+
+/// The `SessionStart` array of a JSON settings or hooks file; empty when absent.
+fn session_start_groups(path: &Path) -> Result<Vec<serde_json::Value>, Box<dyn Error>> {
+    let doc: serde_json::Value = serde_json::from_str(&fs::read_to_string(path)?)?;
+    Ok(doc
+        .pointer("/hooks/SessionStart")
+        .and_then(serde_json::Value::as_array)
+        .cloned()
+        .unwrap_or_default())
+}
+
+#[test]
+fn herdr_session_start_entries_survive_claude_install_and_uninstall_without_duplicates()
+-> TestResult {
+    let rig = Rig::new()?;
+    fs::create_dir_all(rig.settings().parent().ok_or("no parent")?)?;
+    let original = serde_json::json!({
+        "model": "keep",
+        "hooks": {
+            "PreToolUse": [user_hook_group()],
+            "SessionStart": [herdr_claude_session_group()]
+        }
+    });
+    fs::write(rig.settings(), serde_json::to_string_pretty(&original)?)?;
+    rig.world.claude.set(AgentMode::Supported);
+
+    ensure_no_failure(&rig.install(&Options::default()))?;
+    ensure_no_failure(&rig.install(&Options::default()))?;
+    ensure(
+        session_start_groups(&rig.settings())? == vec![herdr_claude_session_group()],
+        "install changed or duplicated the Herdr SessionStart entry",
+    )?;
+    ensure_user_claude_settings(&rig)?;
+
+    ensure_no_failure(&rig.uninstall(&Options::default()))?;
+    ensure(
+        session_start_groups(&rig.settings())? == vec![herdr_claude_session_group()],
+        "uninstall changed the Herdr SessionStart entry",
+    )?;
+    ensure_user_claude_settings(&rig)
+}
+
+#[test]
+fn herdr_session_start_entries_survive_codex_legacy_migration_without_duplicates() -> TestResult {
+    let rig = Rig::new()?;
+    fs::create_dir_all(rig.codex_hooks().parent().ok_or("no parent")?)?;
+    let original = serde_json::json!({
+        "hooks": {
+            "PreToolUse": [user_hook_group()],
+            "SessionStart": [herdr_codex_session_group()]
+        }
+    });
+    fs::write(rig.codex_hooks(), serde_json::to_string_pretty(&original)?)?;
+
+    ensure_no_failure(&rig.install(&Options::default()))?;
+    ensure_no_failure(&rig.install(&Options::default()))?;
+    ensure(
+        session_start_groups(&rig.codex_hooks())? == vec![herdr_codex_session_group()],
+        "install changed or duplicated the Herdr Codex SessionStart entry",
+    )?;
+
+    ensure_no_failure(&rig.uninstall(&Options::default()))?;
+    ensure(
+        session_start_groups(&rig.codex_hooks())? == vec![herdr_codex_session_group()],
+        "uninstall changed the Herdr Codex SessionStart entry",
+    )
+}
+
 #[test]
 fn fresh_install_ships_the_notice_table_and_every_license_it_names() -> TestResult {
     let rig = Rig::new()?;
