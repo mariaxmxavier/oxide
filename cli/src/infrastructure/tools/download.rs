@@ -57,6 +57,7 @@ pub(super) fn run_tool(
         args,
         cwd: None,
         env: Vec::new(),
+        inherit_stdio: false,
     };
     let mut lines = Vec::new();
     let code = runner

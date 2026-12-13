@@ -22,7 +22,7 @@ cargo run --locked -p oxide -- install
 
 The installer builds the locked workspace, including the Brush engine and the `bash` and `sh` launchers, installs the pinned RTK release, and installs the shell files under `~/.oxide`. `oxide install --dry-run` (or `-WhatIf` through the wrapper) previews every change without writing. `oxide status` reports the installed state.
 
-The installer manages four user environment values: `CLAUDE_CODE_GIT_BASH_PATH`, `OXIDE_TRACE_PATH`, `OXIDE_RTK_PATH`, and the user `Path`. It also writes the Codex `[windows] shell_path` in `config.toml`. Before Oxide overwrites a user environment value, it saves the prior value under `%LOCALAPPDATA%\Oxide\backups\`. RTK is dispatched by the shell and does not install Claude Code or Codex hooks.
+The installer manages four user environment values: `CLAUDE_CODE_GIT_BASH_PATH`, `OXIDE_TRACE_PATH`, `OXIDE_RTK_PATH`, and the user `Path`. It also writes the Codex `[windows] shell_path` in `config.toml`. Before Oxide overwrites a user environment value, it saves the prior value under `%LOCALAPPDATA%\Oxide\backups\`. RTK is dispatched by the shell. `oxide install` also configures RTK globally with the pinned executable (`rtk init -g` for Claude Code and `rtk init -g --codex` for Codex, which write RTK's instruction files and the Codex hook) and enables RTK telemetry. It removes RTK's own Claude Code `PreToolUse` hook, because the `oxide-shell` hook is the single Bash rewrite point for Claude Code.
 
 ## Layout
 
@@ -76,6 +76,8 @@ oxide-shell configure codex  --shell <path> [--codex-home <dir>] [--dry-run] [--
 ## RTK command-output optimization
 
 Oxide installs the Windows RTK release pinned in `dependencies/rtk/dependency.toml`. `oxide rtk status` checks it, `oxide rtk update` installs the repository's current pin, and `oxide rtk uninstall` removes only Oxide's versioned RTK files. `oxide install` installs the same pinned release automatically. Updates stage and verify the new version before changing `OXIDE_RTK_PATH`; uninstall restores the prior environment value when it still points into Oxide's managed RTK directory.
+
+Claude Code Bash calls are rewritten by the `oxide-shell hook claude-pre-tool-use` `PreToolUse` hook, which runs `rtk rewrite -- <command>` on every Bash call with a 2-second timeout. The hook uses the rewritten command only when RTK exits 0 or 3 with a changed answer. Any other result, including a timeout or a missing RTK, keeps the original command. When a command is rewritten, the hook prints a visible `systemMessage` of the form `RTK: <original> -> <rewritten>` (each side truncated to about 120 characters). Subagent calls also keep the `OXIDE_AGENT_PATH` export. Set `RTK_DISABLED=1` (also `true`, `yes` or `on`) or `OXIDE_RTK=0` (also `false`, `off` or `no`) to turn the Claude Code rewrite off; `OXIDE_RTK_PATH` names the executable that is used when it exists, otherwise `rtk` on `PATH` is used.
 
 The Brush external-command dispatcher sends supported standalone bare commands resolved through `PATH` through RTK when the pinned binary is available. Path-qualified commands, shell builtins and functions, unknown command roots, interactive terminal contexts, pipelines, redirections, here-documents, process substitutions and command substitutions execute the resolved program directly. `rtk` itself is never wrapped, so `rtk bypass <command> ...` remains an explicit raw-output path. Set `OXIDE_RTK=0` (also accepts `false`, `off` or `no`) for a shell process or session that needs all external commands to run raw.
 

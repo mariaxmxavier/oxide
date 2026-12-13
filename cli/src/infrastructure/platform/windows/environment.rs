@@ -54,6 +54,7 @@ impl PowerShellEnvironment {
             .collect(),
             cwd: None,
             env,
+            inherit_stdio: false,
         };
         let mut lines = Vec::new();
         let code = self

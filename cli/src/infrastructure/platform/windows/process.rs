@@ -15,26 +15,41 @@ impl Runner for ProcessRunner {
     /// Spawns `spec.program` with `spec.args` and streams both output pipes to `on_line`.
     ///
     /// Lines are delivered on the calling thread, in arrival order. Stdin is closed so a
-    /// child that prompts reads end-of-file instead of blocking.
+    /// child that prompts reads end-of-file instead of blocking. With `inherit_stdio`, the
+    /// child shares this console instead, no lines are delivered, and stdin is not closed.
     ///
     /// # Errors
     /// Returns [`RunError::Spawn`] when the program cannot start or its exit status cannot
     /// be collected. A non-zero exit is `Ok(code)`.
     fn run(&self, spec: &CommandSpec, on_line: &mut dyn FnMut(&str)) -> Result<i32, RunError> {
         let mut command = Command::new(&spec.program);
-        command
-            .args(&spec.args)
-            .envs(
-                spec.env
-                    .iter()
-                    .map(|(name, value)| (name.as_str(), value.as_str())),
-            )
-            .stdin(Stdio::null())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped());
+        command.args(&spec.args).envs(
+            spec.env
+                .iter()
+                .map(|(name, value)| (name.as_str(), value.as_str())),
+        );
         if let Some(cwd) = &spec.cwd {
             command.current_dir(cwd);
         }
+        if spec.inherit_stdio {
+            command
+                .stdin(Stdio::inherit())
+                .stdout(Stdio::inherit())
+                .stderr(Stdio::inherit());
+            let mut child = command.spawn().map_err(|error| RunError::Spawn {
+                program: spec.program.clone(),
+                reason: error.to_string(),
+            })?;
+            let status = child.wait().map_err(|error| RunError::Spawn {
+                program: spec.program.clone(),
+                reason: format!("wait failed: {error}"),
+            })?;
+            return Ok(status.code().unwrap_or(-1));
+        }
+        command
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped());
         let mut child = command.spawn().map_err(|error| RunError::Spawn {
             program: spec.program.clone(),
             reason: error.to_string(),

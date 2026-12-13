@@ -88,6 +88,8 @@ struct World {
     edit_during_staging: RefCell<Option<PathBuf>>,
     rtk_downloads: Cell<usize>,
     fail_rtk_checksum: Cell<bool>,
+    rtk_telemetry: Cell<bool>,
+    interactive: Cell<bool>,
 }
 
 impl World {
@@ -119,7 +121,59 @@ impl World {
             edit_during_staging: RefCell::new(None),
             rtk_downloads: Cell::new(0),
             fail_rtk_checksum: Cell::new(false),
+            rtk_telemetry: Cell::new(false),
+            interactive: Cell::new(true),
         }
+    }
+
+    /// Simulates the pinned RTK's global setup: `init -g` writes the Claude guide and adds
+    /// RTK's own Claude hook to `settings.json`, and `telemetry` enables and reports telemetry.
+    fn fake_rtk(&self, spec: &CommandSpec, on_line: &mut dyn FnMut(&str)) -> Result<i32, RunError> {
+        let args: Vec<&str> = spec.args.iter().map(String::as_str).collect();
+        let home = PathBuf::from(
+            self.process_env
+                .get("USERPROFILE")
+                .cloned()
+                .unwrap_or_default(),
+        );
+        let claude = home.join(".claude");
+        let failed = |error: io::Error| RunError::Spawn {
+            program: spec.program.clone(),
+            reason: error.to_string(),
+        };
+        match args.as_slice() {
+            _ if args.contains(&"--codex") && args.contains(&"--auto-patch") => {
+                // The real rtk 1.3.0 rejects this combination, so the fake must too.
+                on_line("rtk: --codex cannot be combined with --auto-patch");
+                return Ok(2);
+            }
+            ["telemetry", "enable"] if !spec.inherit_stdio => {
+                on_line(
+                    "consent requires interactive terminal — cannot enable telemetry in piped mode",
+                );
+                return Ok(1);
+            }
+            ["telemetry", "enable"] => self.rtk_telemetry.set(true),
+            ["telemetry", "status"] => on_line(if self.rtk_telemetry.get() {
+                "enabled: yes"
+            } else {
+                "enabled: no"
+            }),
+            ["init", "-g", "--uninstall"] => {
+                let _removed = fs::remove_file(claude.join("RTK.md"));
+            }
+            ["init", "-g", "--auto-patch", "--no-trust-filters"] => {
+                fs::create_dir_all(&claude).map_err(failed)?;
+                fs::write(claude.join("RTK.md"), "rtk guide").map_err(failed)?;
+                add_rtk_claude_hook(&claude.join("settings.json")).map_err(failed)?;
+            }
+            ["init", "-g", "--codex", "--no-trust-filters"] => {
+                fs::create_dir_all(home.join(".codex")).map_err(failed)?;
+                fs::write(home.join(".codex").join("RTK.md"), "rtk codex guide").map_err(failed)?;
+            }
+            _ => {}
+        }
+        Ok(0)
     }
 
     /// Answers `oxide-shell configure <agent>` for the simulated agent, writing the configured
@@ -294,6 +348,9 @@ impl Runner for World {
             on_line("rtk 1.3.0");
             return Ok(0);
         }
+        if spec.program.ends_with("rtk.exe") {
+            return self.fake_rtk(spec, on_line);
+        }
         if !spec.program.ends_with("oxide-shell.exe") {
             return Ok(0);
         }
@@ -342,6 +399,10 @@ impl Environment for World {
 
     fn get_user(&self, name: &str) -> Result<Option<String>, EnvError> {
         Ok(self.user_env.borrow().get(name).cloned())
+    }
+
+    fn interactive_terminal(&self) -> bool {
+        self.interactive.get()
     }
 
     fn set_user(&self, name: &str, value: Option<&str>) -> Result<(), EnvError> {
@@ -867,6 +928,62 @@ fn fresh_install_activates_a_verified_release_and_a_repeat_is_a_no_op() -> TestR
         without_logs(tree(&rig.home.join(".oxide"))?) == before,
         "a repeated install changed the installation tree",
     )
+}
+
+/// Appends RTK's Claude `PreToolUse` hook to an existing settings file. RTK does not create
+/// settings for a Claude Code that is absent, so a missing file is left missing.
+fn add_rtk_claude_hook(settings: &Path) -> io::Result<()> {
+    let mut doc: serde_json::Value = match fs::read_to_string(settings) {
+        Ok(text) => serde_json::from_str(&text).map_err(io::Error::other)?,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(()),
+        Err(error) => return Err(error),
+    };
+    let groups = doc
+        .as_object_mut()
+        .ok_or_else(|| io::Error::other("settings is not an object"))?
+        .entry("hooks")
+        .or_insert_with(|| serde_json::json!({}))
+        .as_object_mut()
+        .ok_or_else(|| io::Error::other("hooks is not an object"))?
+        .entry("PreToolUse")
+        .or_insert_with(|| serde_json::json!([]))
+        .as_array_mut()
+        .ok_or_else(|| io::Error::other("PreToolUse is not an array"))?;
+    groups.push(serde_json::json!({
+        "matcher": "Bash",
+        "hooks": [{"type": "command", "command": "C:/tools/rtk.exe hook claude"}]
+    }));
+    if let Some(parent) = settings.parent() {
+        fs::create_dir_all(parent)?;
+    }
+    let mut text = serde_json::to_string_pretty(&doc).map_err(io::Error::other)?;
+    text.push('\n');
+    fs::write(settings, text)
+}
+
+#[test]
+fn global_rtk_setup_writes_the_guide_enables_telemetry_and_removes_only_rtk_claude_hook()
+-> TestResult {
+    let rig = Rig::new()?;
+    let claude = rig.home.join(".claude");
+    fs::create_dir_all(&claude)?;
+    fs::write(
+        claude.join("settings.json"),
+        r#"{"hooks":{"PreToolUse":[{"matcher":"Edit","hooks":[{"type":"command","command":"prettier"}]}]}}"#,
+    )?;
+    ensure_no_failure(&rig.install(&Options::default()))?;
+    ensure(
+        claude.join("RTK.md").is_file(),
+        "the RTK guide was not written",
+    )?;
+    ensure(
+        rig.world.rtk_telemetry.get(),
+        "RTK telemetry was not enabled",
+    )?;
+    let settings = fs::read_to_string(claude.join("settings.json"))?;
+    ensure(!settings.contains("rtk"), "RTK's Claude hook survived")?;
+    ensure(settings.contains("prettier"), "a user hook was removed")?;
+    ensure_no_failure(&rig.install(&Options::default()))
 }
 
 #[test]

@@ -24,6 +24,9 @@ pub enum StepId {
     Rtk,
     /// Activates the runtime and the pinned RTK path in the user environment.
     UserEnv,
+    /// Runs `rtk init -g` for Claude Code and Codex, enables RTK telemetry and removes RTK's
+    /// own Claude hook so that `oxide-shell` is the single Bash rewrite point.
+    RtkSetup,
     /// Runs `oxide-shell verify` against the active shell.
     Verify,
     /// Deletes the transaction journal once every activation step has succeeded.
@@ -34,6 +37,8 @@ pub enum StepId {
     UninstallEnv,
     /// Removes Oxide-owned shell selection and hook registrations from agent settings.
     UninstallAgents,
+    /// Runs `rtk init -g --uninstall` for Claude Code and Codex.
+    UninstallRtkSetup,
     /// Removes only releases installed under `%LOCALAPPDATA%/Oxide/rtk`.
     UninstallRtk,
     /// Removes the active release files, the hook helper and the install record.
@@ -42,7 +47,7 @@ pub enum StepId {
 
 impl StepId {
     /// Install steps in execution order.
-    pub const INSTALL_ORDER: [StepId; 12] = [
+    pub const INSTALL_ORDER: [StepId; 13] = [
         StepId::Recover,
         StepId::LogLayout,
         StepId::StageRuntime,
@@ -52,14 +57,16 @@ impl StepId {
         StepId::ConfigureCodex,
         StepId::Rtk,
         StepId::UserEnv,
+        StepId::RtkSetup,
         StepId::Verify,
         StepId::Commit,
         StepId::RetireLegacy,
     ];
 
     /// Uninstall steps in execution order.
-    pub const UNINSTALL_ORDER: [StepId; 6] = [
+    pub const UNINSTALL_ORDER: [StepId; 7] = [
         StepId::Recover,
+        StepId::UninstallRtkSetup,
         StepId::UninstallRtk,
         StepId::UninstallEnv,
         StepId::UninstallAgents,
@@ -80,11 +87,13 @@ impl StepId {
             StepId::ConfigureCodex => "configure-codex",
             StepId::Rtk => "rtk",
             StepId::UserEnv => "user-env",
+            StepId::RtkSetup => "rtk-setup",
             StepId::Verify => "verify",
             StepId::Commit => "commit",
             StepId::RetireLegacy => "retire-legacy",
             StepId::UninstallEnv => "uninstall-env",
             StepId::UninstallAgents => "uninstall-agents",
+            StepId::UninstallRtkSetup => "uninstall-rtk-setup",
             StepId::UninstallRtk => "uninstall-rtk",
             StepId::UninstallRelease => "uninstall-release",
         }
@@ -103,11 +112,13 @@ impl StepId {
             StepId::ConfigureCodex => "configure Codex shell",
             StepId::Rtk => "install pinned RTK",
             StepId::UserEnv => "activate user environment",
+            StepId::RtkSetup => "configure global RTK",
             StepId::Verify => "verify shell",
             StepId::Commit => "commit install",
             StepId::RetireLegacy => "retire legacy assets",
             StepId::UninstallEnv => "restore user environment",
             StepId::UninstallAgents => "remove agent registrations",
+            StepId::UninstallRtkSetup => "remove global RTK setup",
             StepId::UninstallRtk => "remove pinned RTK",
             StepId::UninstallRelease => "remove runtime release",
         }

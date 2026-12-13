@@ -28,4 +28,10 @@ pub trait Environment {
     /// # Errors
     /// Returns [`EnvError`] when the store cannot be written.
     fn set_user(&self, name: &str, value: Option<&str>) -> Result<(), EnvError>;
+    /// True when standard input and standard output are both terminals, so a child process can
+    /// ask the user a question.
+    fn interactive_terminal(&self) -> bool {
+        use std::io::IsTerminal;
+        std::io::stdin().is_terminal() && std::io::stdout().is_terminal()
+    }
 }

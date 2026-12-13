@@ -24,6 +24,7 @@ use crate::domain::agents::codex_review_warnings;
 use crate::domain::commands::{CommandKind, DryRun};
 use crate::domain::environment::ShellPath;
 use crate::infrastructure::agents::claude::hook as claude_hook;
+use crate::infrastructure::rtk::RtkRewriter;
 use crate::infrastructure::terminal::{Style, Terminal};
 
 /// Exit code for success.
@@ -264,7 +265,10 @@ fn run_hook(name: &str, context: &Context<'_>) -> i32 {
         return EXIT_OK;
     }
     let inherited = context.env.get(AGENT_PATH_VARIABLE);
-    if let Some(response) = claude_hook::respond(std::io::stdin().lock(), inherited.as_deref()) {
+    let rewriter = RtkRewriter::from_environment(|name| context.env.get(name));
+    if let Some(response) =
+        claude_hook::respond(std::io::stdin().lock(), inherited.as_deref(), &rewriter)
+    {
         let _ = writeln!(std::io::stdout(), "{response}");
     }
     EXIT_OK

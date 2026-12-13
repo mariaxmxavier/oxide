@@ -14,6 +14,7 @@ pub mod payload;
 pub mod pending;
 pub mod record;
 pub mod rtk;
+pub mod rtk_setup;
 pub mod transaction;
 
 use crate::domain::outcome::StepOutcome;
@@ -46,11 +47,13 @@ pub fn check(cx: &Context<'_>, id: StepId) -> StepCheck {
         StepId::ConfigureClaude => agents::check(cx, Agent::Claude),
         StepId::ConfigureCodex => agents::check(cx, Agent::Codex),
         StepId::UserEnv => env::check_active(cx),
+        StepId::RtkSetup => rtk_setup::check(cx),
         StepId::Verify => agents::verify_check(cx),
         StepId::Commit => oxide::commit_check(cx),
         StepId::RetireLegacy => legacy::check(cx),
         StepId::UninstallEnv => env::check_uninstall(cx),
         StepId::UninstallAgents => agents::uninstall_check(cx),
+        StepId::UninstallRtkSetup => rtk_setup::uninstall_check(cx),
         StepId::UninstallRtk => rtk::uninstall_check(cx),
         StepId::UninstallRelease => oxide::release_uninstall_check(cx),
     };
@@ -74,11 +77,13 @@ pub fn apply(cx: &Context<'_>, id: StepId) -> StepOutcome {
             with_transaction(cx, |tx| agents::configure(cx, tx, Agent::Codex))
         }
         StepId::UserEnv => with_transaction(cx, |tx| env::activate(cx, tx)),
+        StepId::RtkSetup => rtk_setup::apply(cx),
         StepId::Verify => with_transaction(cx, |tx| agents::verify(cx, tx)),
         StepId::Commit => oxide::commit(cx),
         StepId::RetireLegacy => legacy::retire(cx),
         StepId::UninstallEnv => env::uninstall(cx),
         StepId::UninstallAgents => agents::uninstall(cx),
+        StepId::UninstallRtkSetup => rtk_setup::uninstall(cx),
         StepId::UninstallRtk => rtk::uninstall(cx, !cx.options.has_overrides()),
         StepId::UninstallRelease => oxide::release_uninstall(cx),
     };

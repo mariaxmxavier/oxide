@@ -161,6 +161,7 @@ pub fn command(program: &str, args: Vec<String>, cwd: Option<PathBuf>) -> Comman
         args,
         cwd,
         env: Vec::new(),
+        inherit_stdio: false,
     }
 }
 

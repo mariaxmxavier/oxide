@@ -15,6 +15,9 @@ pub struct CommandSpec {
     pub cwd: Option<PathBuf>,
     /// Extra environment variables for the child.
     pub env: Vec<(String, String)>,
+    /// Gives the child the parent's stdin, stdout and stderr so it can prompt the user. Output
+    /// is then not reported through `on_line`.
+    pub inherit_stdio: bool,
 }
 
 /// The child process could not be started.

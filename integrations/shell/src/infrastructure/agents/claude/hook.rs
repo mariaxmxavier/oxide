@@ -1,7 +1,9 @@
-//! Claude Code `PreToolUse` hook: tags Bash calls made inside a subagent.
+//! Claude Code `PreToolUse` hook for Bash calls.
 //!
-//! The hook never blocks a tool call. Input it cannot use produces no output
-//! and exit code 0, which Claude Code treats as "no decision".
+//! Every Bash call is passed through a [`CommandRewriter`] (RTK in production), so the
+//! rewrite always runs. A Bash call with a non-empty `agent_id` also exports
+//! `OXIDE_AGENT_PATH` as the inherited chain plus that id. The hook never blocks a tool call.
+//! Input it cannot use, and a call that needs no change, produce no output and exit code 0.
 
 use std::io::Read;
 
@@ -12,35 +14,79 @@ use crate::domain::agent_path::{chain, export_prefixed};
 /// Largest hook payload read; anything beyond is ignored.
 const MAX_INPUT_BYTES: u64 = 1 << 20;
 
+/// Longest command text shown in the `systemMessage` for each side of a rewrite.
+const MESSAGE_CHARS: usize = 120;
+
+/// Rewrites one Bash command. `None` keeps the command unchanged.
+pub trait CommandRewriter {
+    /// Returns the rewritten command, or `None` to keep `command`.
+    fn rewrite(&self, command: &str) -> Option<String>;
+}
+
+impl<F> CommandRewriter for F
+where
+    F: Fn(&str) -> Option<String>,
+{
+    fn rewrite(&self, command: &str) -> Option<String> {
+        self(command)
+    }
+}
+
 /// Returns the JSON response for one hook payload, or `None` for no output.
 ///
-/// Only `Bash` calls with a non-empty `agent_id` are rewritten. The rewritten
-/// command exports `OXIDE_AGENT_PATH` as the inherited chain plus `agent_id`.
+/// The command is first rewritten by `rewriter`; when `agent_id` is non-empty the result is
+/// prefixed with the `OXIDE_AGENT_PATH` export. A rewrite is announced with a `systemMessage`.
 #[must_use]
-pub fn respond(input: impl Read, inherited: Option<&str>) -> Option<String> {
+pub fn respond(
+    input: impl Read,
+    inherited: Option<&str>,
+    rewriter: &dyn CommandRewriter,
+) -> Option<String> {
     let mut text = String::new();
     input.take(MAX_INPUT_BYTES).read_to_string(&mut text).ok()?;
     let payload: Value = serde_json::from_str(&text).ok()?;
     if payload.get("tool_name")?.as_str()? != "Bash" {
         return None;
     }
-    let agent_id = payload.get("agent_id")?.as_str()?;
-    if agent_id.is_empty() {
+    let tool_input = payload.get("tool_input")?.as_object()?;
+    let original = tool_input.get("command")?.as_str()?;
+    let rewritten = rewriter.rewrite(original).filter(|text| text != original);
+    let base = rewritten.as_deref().unwrap_or(original);
+    let agent_id = payload
+        .get("agent_id")
+        .and_then(Value::as_str)
+        .unwrap_or_default();
+    let command = match chain(inherited, agent_id) {
+        Some(path) if !agent_id.is_empty() => export_prefixed(&path, base),
+        _ => base.to_owned(),
+    };
+    if command == original {
         return None;
     }
-    let tool_input = payload.get("tool_input")?.as_object()?;
-    let command = tool_input.get("command")?.as_str()?;
-    let path = chain(inherited, agent_id)?;
     let mut updated: Map<String, Value> = tool_input.clone();
-    updated.insert(
-        "command".to_owned(),
-        Value::String(export_prefixed(&path, command)),
-    );
-    let response = json!({
+    updated.insert("command".to_owned(), Value::String(command));
+    let mut response = json!({
         "hookSpecificOutput": {
             "hookEventName": "PreToolUse",
             "updatedInput": updated,
         }
     });
+    if let Some(rewritten) = &rewritten {
+        response["systemMessage"] =
+            Value::String(format!("RTK: {} -> {}", clip(original), clip(rewritten)));
+    }
     serde_json::to_string(&response).ok()
 }
+
+/// Shortens `text` to [`MESSAGE_CHARS`] characters, marking the cut with `...`.
+fn clip(text: &str) -> String {
+    if text.chars().count() <= MESSAGE_CHARS {
+        return text.to_owned();
+    }
+    let head: String = text.chars().take(MESSAGE_CHARS).collect();
+    format!("{head}...")
+}
+
+#[cfg(test)]
+#[path = "../../../../tests/infrastructure/agents/claude/hook.rs"]
+mod tests;
