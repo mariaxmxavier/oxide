@@ -16,14 +16,20 @@ pub enum StepId {
     RecordInstall,
     /// Publishes the release's `oxide-shell.exe` to the stable hook path `~/.oxide/bin`.
     PublishHelper,
+    /// Publishes the release's `oxide-codex.exe` as the PATH shim `~/.oxide/bin/codex.exe`.
+    PublishCodexShim,
     /// Validates and writes Claude Code settings with `oxide-shell configure claude`.
     ConfigureClaude,
-    /// Writes the Codex `[windows] shell_path` with `oxide-shell configure codex`.
+    /// Always skipped: Codex uses the PATH shim and the `oxide-bash` MCP server, not
+    /// `[windows] shell_path`.
     ConfigureCodex,
     /// Installs the release pinned in `dependencies/rtk/dependency.toml`.
     Rtk,
     /// Activates the runtime and the pinned RTK path in the user environment.
     UserEnv,
+    /// Runs `oxide-shell doctor codex --fix --no-log`: PATH order and the `oxide-bash` MCP
+    /// registration for stock Codex.
+    ConfigureCodexBash,
     /// Runs `rtk init -g` for Claude Code and Codex, enables RTK telemetry and removes RTK's
     /// own Claude hook so that `oxide-shell` is the single Bash rewrite point.
     RtkSetup,
@@ -47,16 +53,18 @@ pub enum StepId {
 
 impl StepId {
     /// Install steps in execution order.
-    pub const INSTALL_ORDER: [StepId; 13] = [
+    pub const INSTALL_ORDER: [StepId; 15] = [
         StepId::Recover,
         StepId::LogLayout,
         StepId::StageRuntime,
         StepId::RecordInstall,
         StepId::PublishHelper,
+        StepId::PublishCodexShim,
         StepId::ConfigureClaude,
         StepId::ConfigureCodex,
         StepId::Rtk,
         StepId::UserEnv,
+        StepId::ConfigureCodexBash,
         StepId::RtkSetup,
         StepId::Verify,
         StepId::Commit,
@@ -83,10 +91,12 @@ impl StepId {
             StepId::StageRuntime => "stage-runtime",
             StepId::RecordInstall => "record-install",
             StepId::PublishHelper => "publish-helper",
+            StepId::PublishCodexShim => "publish-codex-shim",
             StepId::ConfigureClaude => "configure-claude",
             StepId::ConfigureCodex => "configure-codex",
             StepId::Rtk => "rtk",
             StepId::UserEnv => "user-env",
+            StepId::ConfigureCodexBash => "configure-codex-bash",
             StepId::RtkSetup => "rtk-setup",
             StepId::Verify => "verify",
             StepId::Commit => "commit",
@@ -108,10 +118,12 @@ impl StepId {
             StepId::StageRuntime => "stage and verify runtime",
             StepId::RecordInstall => "record active runtime",
             StepId::PublishHelper => "publish oxide-shell hook",
+            StepId::PublishCodexShim => "publish oxide-codex shim",
             StepId::ConfigureClaude => "configure Claude shell",
             StepId::ConfigureCodex => "configure Codex shell",
             StepId::Rtk => "install pinned RTK",
             StepId::UserEnv => "activate user environment",
+            StepId::ConfigureCodexBash => "configure Codex bash",
             StepId::RtkSetup => "configure global RTK",
             StepId::Verify => "verify shell",
             StepId::Commit => "commit install",

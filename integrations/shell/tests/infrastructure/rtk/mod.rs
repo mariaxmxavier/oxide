@@ -81,3 +81,14 @@ fn a_missing_program_fails_open() {
     };
     assert_eq!(missing.rewrite("git status"), None);
 }
+
+#[test]
+fn the_tool_dir_is_the_pinned_programs_directory_and_none_when_found_on_path() {
+    let exe = std::env::current_exe().unwrap_or_default();
+    let pinned = RtkRewriter::from_environment(env_of(&[(
+        "OXIDE_RTK_PATH",
+        exe.to_str().unwrap_or_default(),
+    )]));
+    assert_eq!(pinned.tool_dir(), exe.parent().map(Path::to_path_buf));
+    assert_eq!(RtkRewriter::from_environment(env_of(&[])).tool_dir(), None);
+}

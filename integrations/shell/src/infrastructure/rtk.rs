@@ -5,7 +5,7 @@
 //! missing, slow or failing RTK never blocks a Bash call.
 
 use std::io::Read;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::mpsc;
 use std::thread;
@@ -49,6 +49,14 @@ impl RtkRewriter {
 }
 
 impl CommandRewriter for RtkRewriter {
+    fn tool_dir(&self) -> Option<PathBuf> {
+        if self.program.is_absolute() {
+            self.program.parent().map(Path::to_path_buf)
+        } else {
+            None
+        }
+    }
+
     fn rewrite(&self, command: &str) -> Option<String> {
         if !self.enabled {
             return None;

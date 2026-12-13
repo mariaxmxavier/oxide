@@ -11,6 +11,10 @@ rust-version.workspace = true
 name = "oxide-shell"
 path = "src/main.rs"
 
+[[bin]]
+name = "oxide-codex"
+path = "src/bin/oxide-codex.rs"
+
 [[test]]
 name = "cli"
 path = "tests/entrypoints/cli/binary.rs"

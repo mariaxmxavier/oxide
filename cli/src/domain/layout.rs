@@ -33,6 +33,12 @@ impl Layout {
         self.bin_dir().join(OXIDE_SHELL)
     }
 
+    /// `<home>/.oxide/bin/codex.exe`: the PATH shim that starts stock Codex with Oxide bash.
+    #[must_use]
+    pub fn codex_shim(&self) -> PathBuf {
+        self.bin_dir().join("codex.exe")
+    }
+
     /// `<home>/.oxide/releases`: immutable runtime releases, one directory per release id.
     #[must_use]
     pub fn releases_dir(&self) -> PathBuf {

@@ -18,6 +18,9 @@ use crate::domain::plan::StepCheck;
 /// Command registered as the Claude Code `PreToolUse` hook for Bash.
 pub const HOOK: &str = "~/.oxide/bin/oxide-shell.exe hook claude-pre-tool-use";
 
+/// Name of the Codex MCP server table, `[mcp_servers.oxide-bash]`, registered by the doctor.
+const MCP_SERVER: &str = "oxide-bash";
+
 /// An optional client that runs Oxide's shell.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Agent {
@@ -165,6 +168,13 @@ pub fn configure(
     tx: &mut Transaction<'_, '_>,
     agent: Agent,
 ) -> Result<StepOutcome, String> {
+    if agent == Agent::Codex {
+        // Codex runs Oxide bash through the PATH shim and the `oxide-bash` MCP server
+        // (ConfigureCodexBash), never through `[windows] shell_path`, so nothing is written here.
+        return Ok(StepOutcome::Skipped(
+            "codex: [windows] shell_path not used; PATH shim and MCP oxide-bash used".to_owned(),
+        ));
+    }
     let payload: Payload = tx.candidate()?.clone();
     let bin = payload.bin_dir(&cx.layout);
     let home = cx.layout.home.clone();
@@ -350,7 +360,9 @@ pub fn unmerge_claude(content: &str) -> Result<Option<String>, String> {
     Ok(Some(rendered))
 }
 
-/// Removes `[windows] shell_path` from a Codex document when it names an Oxide-owned shell.
+/// Removes the Codex registrations Oxide made: `[windows] shell_path` when it names an
+/// Oxide-owned shell, and `[mcp_servers.oxide-bash]` when its command lives under `~/.oxide`.
+/// Tables left empty by the removal are dropped too.
 ///
 /// # Errors
 /// Returns a message when the document is not TOML.
@@ -358,20 +370,41 @@ pub fn unmerge_codex(layout: &Layout, content: &str) -> Result<Option<String>, S
     let mut doc = content
         .parse::<DocumentMut>()
         .map_err(|error| format!("config.toml is not valid TOML: {error}"))?;
-    let Some(windows) = doc.get_mut("windows").and_then(Item::as_table_like_mut) else {
-        return Ok(None);
-    };
-    let owned = windows
-        .get("shell_path")
-        .and_then(Item::as_str)
-        .is_some_and(|path| layout.owns(path));
-    if !owned {
-        return Ok(None);
+    let mut changed = false;
+
+    let mut windows_empty = false;
+    if let Some(windows) = doc.get_mut("windows").and_then(Item::as_table_like_mut) {
+        let owned = windows
+            .get("shell_path")
+            .and_then(Item::as_str)
+            .is_some_and(|path| layout.owns(path));
+        if owned {
+            windows.remove("shell_path");
+            windows_empty = windows.is_empty();
+            changed = true;
+        }
     }
-    windows.remove("shell_path");
-    let now_empty = windows.is_empty();
-    if now_empty {
+    if windows_empty {
         doc.remove("windows");
     }
-    Ok(Some(doc.to_string()))
+
+    let mut servers_empty = false;
+    if let Some(servers) = doc.get_mut("mcp_servers").and_then(Item::as_table_like_mut) {
+        let owned = servers
+            .get(MCP_SERVER)
+            .and_then(Item::as_table_like)
+            .and_then(|server| server.get("command"))
+            .and_then(Item::as_str)
+            .is_some_and(|command| layout.owns(command));
+        if owned {
+            servers.remove(MCP_SERVER);
+            servers_empty = servers.is_empty();
+            changed = true;
+        }
+    }
+    if servers_empty {
+        doc.remove("mcp_servers");
+    }
+
+    Ok(changed.then(|| doc.to_string()))
 }

@@ -350,6 +350,9 @@ impl<'a> InstallService<'a> {
 
     /// Dry-run outcome: `check()` only, never `apply()`.
     fn dry_run_outcome(cx: &Context<'_>, id: StepId) -> StepOutcome {
+        if id == StepId::ConfigureCodexBash {
+            return steps::codex_bash::preview(cx);
+        }
         if steps::always_applies(id) {
             return StepOutcome::Planned("runs on every install".to_owned());
         }

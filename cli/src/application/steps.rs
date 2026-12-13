@@ -6,6 +6,7 @@
 //! [`transaction`]), so a failure at any point can be rolled back.
 
 pub mod agents;
+pub mod codex_bash;
 pub mod context;
 pub mod env;
 pub mod legacy;
@@ -28,10 +29,14 @@ pub use context::Context;
 
 /// True for steps that run on every install even when their check is satisfied. The runtime
 /// is always rebuilt and re-verified, and the release identity makes an unchanged build a
-/// no-op. Commit always runs so that the journal of a run is never left behind.
+/// no-op. Commit always runs so that the journal of a run is never left behind. The Codex
+/// doctor always runs so that its line is printed; an unchanged result is a skipped outcome.
 #[must_use]
 pub const fn always_applies(id: StepId) -> bool {
-    matches!(id, StepId::StageRuntime | StepId::Commit)
+    matches!(
+        id,
+        StepId::StageRuntime | StepId::Commit | StepId::ConfigureCodexBash
+    )
 }
 
 /// Read-only check for one step. Never changes files, the environment or the registry.
@@ -43,10 +48,12 @@ pub fn check(cx: &Context<'_>, id: StepId) -> StepCheck {
         StepId::StageRuntime => oxide::stage_check(cx),
         StepId::RecordInstall => oxide::record_check(cx),
         StepId::PublishHelper => oxide::helper_check(cx),
+        StepId::PublishCodexShim => oxide::shim_check(cx),
         StepId::Rtk => rtk::check(cx),
         StepId::ConfigureClaude => agents::check(cx, Agent::Claude),
         StepId::ConfigureCodex => agents::check(cx, Agent::Codex),
         StepId::UserEnv => env::check_active(cx),
+        StepId::ConfigureCodexBash => codex_bash::check(cx),
         StepId::RtkSetup => rtk_setup::check(cx),
         StepId::Verify => agents::verify_check(cx),
         StepId::Commit => oxide::commit_check(cx),
@@ -69,6 +76,7 @@ pub fn apply(cx: &Context<'_>, id: StepId) -> StepOutcome {
         StepId::StageRuntime => with_transaction(cx, |tx| oxide::stage(cx, tx)),
         StepId::RecordInstall => with_transaction(cx, |tx| oxide::record(cx, tx)),
         StepId::PublishHelper => with_transaction(cx, |tx| oxide::publish_helper(cx, tx)),
+        StepId::PublishCodexShim => with_transaction(cx, |tx| oxide::publish_codex_shim(cx, tx)),
         StepId::Rtk => rtk::install(cx),
         StepId::ConfigureClaude => {
             with_transaction(cx, |tx| agents::configure(cx, tx, Agent::Claude))
@@ -77,6 +85,7 @@ pub fn apply(cx: &Context<'_>, id: StepId) -> StepOutcome {
             with_transaction(cx, |tx| agents::configure(cx, tx, Agent::Codex))
         }
         StepId::UserEnv => with_transaction(cx, |tx| env::activate(cx, tx)),
+        StepId::ConfigureCodexBash => codex_bash::apply(cx),
         StepId::RtkSetup => rtk_setup::apply(cx),
         StepId::Verify => with_transaction(cx, |tx| agents::verify(cx, tx)),
         StepId::Commit => oxide::commit(cx),

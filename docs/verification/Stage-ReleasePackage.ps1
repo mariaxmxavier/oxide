@@ -26,7 +26,7 @@ param(
     [string] $TargetDirectory = (Join-Path $PSScriptRoot '..\..\target\release'),
     [Parameter(Mandatory)] [string] $OutputDirectory,
     [string] $NoticesDirectory = (Join-Path $PSScriptRoot 'notices'),
-    [string[]] $Executables = @('bash.exe', 'sh.exe', 'oxide.exe', 'oxide-shell.exe', 'oxide-brush-engine.exe')
+    [string[]] $Executables = @('bash.exe', 'sh.exe', 'oxide.exe', 'oxide-shell.exe', 'oxide-codex.exe', 'oxide-brush-engine.exe')
 )
 
 Set-StrictMode -Version Latest

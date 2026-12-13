@@ -1,14 +1,19 @@
 //! Runtime steps: log layout, recovery, release staging, the active record, the hook helper,
 //! the commit point and removal of the active release.
 
+use std::path::Path;
+
 use super::context::{Context, text};
-use super::payload::{self, Payload};
+use super::payload::{self, OXIDE_CODEX, Payload};
 use super::pending;
 use super::record::InstallRecord;
 use super::transaction::{self, Transaction};
 use crate::domain::layout::OXIDE_SHELL;
 use crate::domain::outcome::StepOutcome;
 use crate::domain::plan::StepCheck;
+
+/// Name of the PATH shim inside `~/.oxide/bin`, for messages.
+const CODEX_SHIM: &str = "codex.exe";
 
 /// Status check: the logs directory and every ADR 0003 log file exist.
 pub fn logs_check(cx: &Context<'_>) -> StepCheck {
@@ -145,18 +150,46 @@ pub fn record(cx: &Context<'_>, tx: &Transaction<'_, '_>) -> Result<StepOutcome,
 /// # Errors
 /// Returns a message when the step cannot be evaluated or applied.
 pub fn helper_check(cx: &Context<'_>) -> Result<StepCheck, String> {
-    let Some(target) = transaction::target(cx)? else {
+    binary_check(
+        cx,
+        &cx.layout.hook_helper(),
+        OXIDE_SHELL,
+        Payload::helper_digest,
+    )
+}
+
+/// Status check: the PATH shim at `~/.oxide/bin/codex.exe` matches the active release.
+///
+/// # Errors
+/// Returns a message when the step cannot be evaluated.
+pub fn shim_check(cx: &Context<'_>) -> Result<StepCheck, String> {
+    binary_check(
+        cx,
+        &cx.layout.codex_shim(),
+        CODEX_SHIM,
+        Payload::shim_digest,
+    )
+}
+
+/// Status check: `target` exists with the digest that `digest_of` names in the active release.
+fn binary_check(
+    cx: &Context<'_>,
+    target: &Path,
+    label: &str,
+    digest_of: fn(&Payload) -> Option<&str>,
+) -> Result<StepCheck, String> {
+    let Some(release) = transaction::target(cx)? else {
         return Ok(StepCheck::Missing(
             "no runtime release is staged".to_owned(),
         ));
     };
-    let expected = target.helper_digest().map(str::to_owned);
-    let current = cx.digest_if_exists(&cx.layout.hook_helper())?;
+    let expected = digest_of(&release).map(str::to_owned);
+    let current = cx.digest_if_exists(target)?;
     if current.is_some() && current == expected {
         Ok(StepCheck::Satisfied)
     } else {
         Ok(StepCheck::Missing(format!(
-            "{OXIDE_SHELL} differs from the active release"
+            "{label} differs from the active release"
         )))
     }
 }
@@ -170,16 +203,50 @@ pub fn publish_helper(
     cx: &Context<'_>,
     tx: &mut Transaction<'_, '_>,
 ) -> Result<StepOutcome, String> {
+    publish_binary(
+        cx,
+        tx,
+        &cx.layout.hook_helper(),
+        OXIDE_SHELL,
+        Payload::helper_digest,
+    )
+}
+
+/// Publishes the candidate's `oxide-codex.exe` as `~/.oxide/bin/codex.exe`. Journaled like the
+/// hook helper.
+///
+/// # Errors
+/// Returns a message when the file cannot be hashed or replaced.
+pub fn publish_codex_shim(
+    cx: &Context<'_>,
+    tx: &mut Transaction<'_, '_>,
+) -> Result<StepOutcome, String> {
+    publish_binary(
+        cx,
+        tx,
+        &cx.layout.codex_shim(),
+        OXIDE_CODEX,
+        Payload::shim_digest,
+    )
+}
+
+/// Replaces `target` with the candidate's `source` binary unless the digest already matches.
+fn publish_binary(
+    cx: &Context<'_>,
+    tx: &mut Transaction<'_, '_>,
+    target: &Path,
+    source: &str,
+    digest_of: fn(&Payload) -> Option<&str>,
+) -> Result<StepOutcome, String> {
     let candidate = tx.candidate()?.clone();
-    let target = cx.layout.hook_helper();
-    let current = cx.digest_if_exists(&target)?;
-    if current.is_some() && current.as_deref() == candidate.helper_digest() {
-        return Ok(StepOutcome::Skipped(format!("{OXIDE_SHELL} is current")));
+    let current = cx.digest_if_exists(target)?;
+    if current.is_some() && current.as_deref() == digest_of(&candidate) {
+        return Ok(StepOutcome::Skipped(format!("{source} is current")));
     }
-    let staged = candidate.bin_dir(&cx.layout).join(OXIDE_SHELL);
-    tx.replace_file(&target, &staged)?;
+    let staged = candidate.bin_dir(&cx.layout).join(source);
+    tx.replace_file(target, &staged)?;
     Ok(StepOutcome::Ok(format!(
-        "published {OXIDE_SHELL} from {}",
+        "published {source} from {}",
         candidate.id
     )))
 }
@@ -270,12 +337,45 @@ fn superseded(journal: &transaction::Journal) -> Result<Option<Payload>, String>
 pub fn release_uninstall_check(cx: &Context<'_>) -> Result<StepCheck, String> {
     let present = InstallRecord::load(cx)?.is_some()
         || cx.ports.fs.exists(&cx.layout.hook_helper())
+        || cx.ports.fs.exists(&cx.layout.codex_shim())
         || !pending::load(cx)?.is_empty();
     Ok(if present {
         StepCheck::Missing("an installed runtime release remains".to_owned())
     } else {
         StepCheck::Satisfied
     })
+}
+
+/// Removes `path` only when its digest is one an Oxide release (recorded or pending) names for
+/// it. A file that was edited, or that no record explains, is kept and noted in `kept`.
+fn remove_owned(
+    cx: &Context<'_>,
+    path: &Path,
+    label: &str,
+    (record, pending_releases): (Option<&InstallRecord>, &[Payload]),
+    digest_of: fn(&Payload) -> Option<&str>,
+    kept: &mut Vec<String>,
+) -> Result<(), String> {
+    cx.check_path(path)?;
+    let Some(digest) = cx.digest_if_exists(path)? else {
+        return Ok(());
+    };
+    let owned: Vec<&str> = record
+        .iter()
+        .map(|record| &record.active)
+        .chain(pending_releases.iter())
+        .filter_map(|release| digest_of(release))
+        .collect();
+    if owned.contains(&digest.as_str()) {
+        cx.ports.fs.remove_file(path).map_err(text)?;
+    } else if record.is_some() {
+        kept.push(format!("{label} was modified and is kept"));
+    } else {
+        kept.push(format!(
+            "{label} is not provably Oxide's (no install record names it) and is kept"
+        ));
+    }
+    Ok(())
 }
 
 /// Uninstall: removes the recorded release's files, the hook helper and finally the record,
@@ -291,29 +391,25 @@ pub fn release_uninstall_check(cx: &Context<'_>) -> Result<StepCheck, String> {
 /// Returns a message when a recorded file cannot be removed.
 pub fn release_uninstall(cx: &Context<'_>) -> Result<StepOutcome, String> {
     let fs = cx.ports.fs;
-    let helper = cx.layout.hook_helper();
     let mut kept = Vec::new();
     let record = InstallRecord::load(cx)?;
     let pending_releases = pending::load(cx)?;
-    cx.check_path(&helper)?;
-    let current = cx.digest_if_exists(&helper)?;
-    let owned: Vec<&str> = record
-        .iter()
-        .map(|record| &record.active)
-        .chain(pending_releases.iter())
-        .filter_map(Payload::helper_digest)
-        .collect();
-    if let Some(digest) = &current {
-        if owned.contains(&digest.as_str()) {
-            fs.remove_file(&helper).map_err(text)?;
-        } else if record.is_some() {
-            kept.push(format!("{OXIDE_SHELL} was modified and is kept"));
-        } else {
-            kept.push(format!(
-                "{OXIDE_SHELL} is not provably Oxide's (no install record names it) and is kept"
-            ));
-        }
-    }
+    remove_owned(
+        cx,
+        &cx.layout.hook_helper(),
+        OXIDE_SHELL,
+        (record.as_ref(), pending_releases.as_slice()),
+        Payload::helper_digest,
+        &mut kept,
+    )?;
+    remove_owned(
+        cx,
+        &cx.layout.codex_shim(),
+        CODEX_SHIM,
+        (record.as_ref(), pending_releases.as_slice()),
+        Payload::shim_digest,
+        &mut kept,
+    )?;
     if let Some(record) = &record {
         record.active.remove(cx)?;
         cx.check_path(&cx.layout.install_record())?;

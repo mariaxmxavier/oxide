@@ -148,3 +148,122 @@ fn long_commands_are_clipped_in_the_system_message() {
     let expected = format!("RTK: {}... -> rtk {}...", "a".repeat(120), "a".repeat(116));
     assert_eq!(message, expected);
 }
+
+/// Rewriter that also reports the directory of the tool its rewrite runs.
+struct WithDir {
+    answer: &'static str,
+    dir: Option<PathBuf>,
+}
+
+impl CommandRewriter for WithDir {
+    fn rewrite(&self, _command: &str) -> Option<String> {
+        Some(self.answer.to_owned())
+    }
+
+    fn tool_dir(&self) -> Option<PathBuf> {
+        self.dir.clone()
+    }
+}
+
+const RTK_DIR: &str = r"C:\Users\dudax\AppData\Local\Oxide\rtk\1.3.0";
+
+fn with_rtk_dir() -> WithDir {
+    WithDir {
+        answer: "rtk git status",
+        dir: Some(PathBuf::from(RTK_DIR)),
+    }
+}
+
+fn command_of(response: &str) -> String {
+    parse(response)["hookSpecificOutput"]["updatedInput"]["command"]
+        .as_str()
+        .unwrap_or_default()
+        .to_owned()
+}
+
+#[test]
+fn a_rewrite_whose_tool_dir_is_off_path_gets_a_path_export() {
+    let response = respond_with_path(
+        bash("git status", None).as_bytes(),
+        None,
+        &with_rtk_dir(),
+        Some(r"C:\Windows"),
+    )
+    .unwrap_or_default();
+    assert_eq!(
+        command_of(&response),
+        format!(r#"export PATH="{RTK_DIR};$PATH"; rtk git status"#)
+    );
+    assert_eq!(
+        parse(&response)["systemMessage"],
+        json!("RTK: git status -> rtk git status")
+    );
+}
+
+#[test]
+fn a_rewrite_whose_tool_dir_is_already_on_path_gets_no_path_export() {
+    // Forward slashes, another case and a trailing separator name the same directory.
+    let path = r"c:/users/dudax/appdata/local/oxide/rtk/1.3.0\;C:\Windows";
+    let response = respond_with_path(
+        bash("git status", None).as_bytes(),
+        None,
+        &with_rtk_dir(),
+        Some(path),
+    )
+    .unwrap_or_default();
+    assert_eq!(command_of(&response), "rtk git status");
+}
+
+#[test]
+fn a_subagent_gets_the_agent_export_before_the_path_export() {
+    let response = respond_with_path(
+        bash("git status", Some("sub")).as_bytes(),
+        None,
+        &with_rtk_dir(),
+        Some(r"C:\Windows"),
+    )
+    .unwrap_or_default();
+    assert_eq!(
+        command_of(&response),
+        format!(r#"export OXIDE_AGENT_PATH='sub'; export PATH="{RTK_DIR};$PATH"; rtk git status"#)
+    );
+}
+
+#[test]
+fn an_unquotable_tool_dir_drops_the_rewrite_and_keeps_the_agent_export() {
+    let rewriter = WithDir {
+        answer: "rtk ls",
+        dir: Some(PathBuf::from(r"C:\a$b")),
+    };
+    assert_eq!(
+        respond_with_path(
+            bash("ls", None).as_bytes(),
+            None,
+            &rewriter,
+            Some(r"C:\Windows")
+        ),
+        None
+    );
+    let response = respond_with_path(
+        bash("ls", Some("sub")).as_bytes(),
+        None,
+        &rewriter,
+        Some(r"C:\Windows"),
+    )
+    .unwrap_or_default();
+    assert_eq!(command_of(&response), "export OXIDE_AGENT_PATH='sub'; ls");
+    assert!(parse(&response).get("systemMessage").is_none());
+}
+
+#[test]
+fn a_rewrite_without_a_tool_dir_is_used_as_is() {
+    let rewriter = Fixed::new(Some("rtk ls"));
+    let response = respond_with_path(
+        bash("ls", None).as_bytes(),
+        None,
+        &rewriter,
+        Some(r"C:\Windows"),
+    )
+    .unwrap_or_default();
+    assert_eq!(command_of(&response), "rtk ls");
+}

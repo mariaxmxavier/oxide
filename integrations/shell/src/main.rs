@@ -31,6 +31,12 @@ const PINNED_BRUSH_VERSION: &str = "0.5.0";
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
+    // Long-running and Codex-only commands bypass the agent-configuration context below.
+    match args.first().map(String::as_str) {
+        Some("mcp") => std::process::exit(entrypoints::mcp_server::run()),
+        Some("doctor") => std::process::exit(entrypoints::codex_doctor::run(&args[1..])),
+        _ => {}
+    }
     let env = ProcessEnvironment;
     let files = StdFileStore;
     let clock = SystemClock;

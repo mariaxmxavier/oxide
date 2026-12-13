@@ -16,12 +16,16 @@ use super::transaction::{Change, Transaction};
 use crate::domain::layout::{Layout, OXIDE_SHELL};
 
 /// Executables of a release, stored as `bin/<name>`.
-pub const BINARIES: [&str; 4] = [
+pub const BINARIES: [&str; 5] = [
     "bash.exe",
     "sh.exe",
     "oxide-brush-engine.exe",
     "oxide-shell.exe",
+    OXIDE_CODEX,
 ];
+
+/// The PATH shim built from `oxide-shell`'s `oxide-codex` binary. Published as `codex.exe`.
+pub const OXIDE_CODEX: &str = "oxide-codex.exe";
 
 /// Documents shipped beside the binaries, as (repository path, payload file name).
 pub const DOCUMENTS: [(&str, &str); 3] = [
@@ -125,6 +129,14 @@ impl Payload {
     #[must_use]
     pub fn helper_digest(&self) -> Option<&str> {
         self.files.get("bin/oxide-shell.exe").map(String::as_str)
+    }
+
+    /// Digest of the release's `oxide-codex.exe`, the file the PATH shim must match.
+    #[must_use]
+    pub fn shim_digest(&self) -> Option<&str> {
+        self.files
+            .get(&format!("bin/{OXIDE_CODEX}"))
+            .map(String::as_str)
     }
 
     /// Checks the id, that every required file is present, and that every digest is 64 hex

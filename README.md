@@ -22,7 +22,7 @@ cargo run --locked -p oxide -- install
 
 The installer builds the locked workspace, including the Brush engine and the `bash` and `sh` launchers, installs the pinned RTK release, and installs the shell files under `~/.oxide`. `oxide install --dry-run` (or `-WhatIf` through the wrapper) previews every change without writing. `oxide status` reports the installed state.
 
-The installer manages four user environment values: `CLAUDE_CODE_GIT_BASH_PATH`, `OXIDE_TRACE_PATH`, `OXIDE_RTK_PATH`, and the user `Path`. It also writes the Codex `[windows] shell_path` in `config.toml`. Before Oxide overwrites a user environment value, it saves the prior value under `%LOCALAPPDATA%\Oxide\backups\`. RTK is dispatched by the shell. `oxide install` also configures RTK globally with the pinned executable (`rtk init -g` for Claude Code and `rtk init -g --codex` for Codex, which write RTK's instruction files and the Codex hook) and enables RTK telemetry. It removes RTK's own Claude Code `PreToolUse` hook, because the `oxide-shell` hook is the single Bash rewrite point for Claude Code.
+The installer manages four user environment values: `CLAUDE_CODE_GIT_BASH_PATH`, `OXIDE_TRACE_PATH`, `OXIDE_RTK_PATH`, and the user `Path`. It does not write `[windows] shell_path` for Codex; Codex uses the PATH shim and the `oxide-bash` MCP server instead, described under [Codex](#codex). Before Oxide overwrites a user environment value, it saves the prior value under `%LOCALAPPDATA%\Oxide\backups\`. RTK is dispatched by the shell. `oxide install` also configures RTK globally with the pinned executable (`rtk init -g` for Claude Code and `rtk init -g --codex` for Codex, which write RTK's instruction files and the Codex hook) and enables RTK telemetry. It removes RTK's own Claude Code `PreToolUse` hook, because the `oxide-shell` hook is the single Bash rewrite point for Claude Code.
 
 ## Layout
 
@@ -30,7 +30,7 @@ The installer manages four user environment values: `CLAUDE_CODE_GIT_BASH_PATH`,
 | --- | --- |
 | `runtime/` | `bash` and `sh` launchers and the `oxide-brush-engine` binary, built on `brush-shell` with its bundled coreutils feature |
 | `cli/` | Installer, `status`, and `uninstall` commands, and the install layout |
-| `integrations/shell/` | `oxide-shell` helper: `verify` and `configure claude|codex` |
+| `integrations/shell/` | `oxide-shell` helper: `verify`, `configure claude|codex`, `mcp` (the `oxide-bash` MCP server), `doctor codex`; and the `oxide-codex` PATH shim |
 | `vendor/brush-core/` | Pinned Brush core with Oxide's external-command RTK dispatch patch |
 | `dependencies/rtk/` | Immutable Windows RTK release and executable hash pin |
 | `bootstrap/windows/` | PowerShell wrappers that delegate to the CLI |
@@ -40,7 +40,9 @@ Installed paths:
 
 ```text
 ~/.oxide/
-  bin/oxide-shell.exe           Claude Code PreToolUse hook helper
+  bin/oxide-shell.exe           Claude Code PreToolUse hook helper and Codex MCP server
+  bin/codex.exe                 Codex PATH shim (oxide-codex)
+  doctor.lock                   serialises `oxide-shell doctor codex --fix`
   releases/<id>/bin/bash.exe    active runtime release (immutable per release id)
   releases/<id>/bin/sh.exe
   install.json                  record of the active release and prior environment values
@@ -51,7 +53,7 @@ Installed paths:
 %LOCALAPPDATA%\Oxide\rtk\<version>\  pinned RTK executable and license notices
 ```
 
-Each runtime release is staged in its own directory. Activation is designed to follow verification, and the previously active release is to be kept until activation succeeds. Verification before activation, rollback, and recovery after interruption are open items (TODO.md).
+Each runtime release is staged in its own directory. Verification happens before activation, the previously active release is kept until activation succeeds, and install-level rollback and recovery after interruption are implemented. Complete native Windows runtime contract coverage is still an open item (TODO.md).
 
 ## Commands
 
@@ -65,11 +67,13 @@ oxide rtk status|uninstall [--dry-run] [--home <dir>] [--local-app-data <dir>]
 oxide-shell verify --shell <path> [--log-dir <dir>] [--no-log]
 oxide-shell configure claude --shell <path> [--dry-run] [--log-dir <dir>] [--no-log]
 oxide-shell configure codex  --shell <path> [--codex-home <dir>] [--dry-run] [--log-dir <dir>] [--no-log]
+oxide-shell mcp                                   (oxide-bash MCP server; JSON-RPC on stdin)
+oxide-shell doctor codex [--fix] [--codex-home <dir>] [--no-log]
 ```
 
 `CODEX_HOME`, when set, selects the Codex configuration directory; `--home` ignores it and uses `<dir>\.codex`. `--home` and `--local-app-data` redirect every path Oxide owns into a separate root. With either option, the installer does not change the persistent user environment or any agent configuration. `--force` runs each install step even when its check is satisfied.
 
-`uninstall` removes only files and registrations that Oxide created. It restores backed-up environment values and removes the Codex `[windows] shell_path` entry only when that entry names an Oxide-owned shell. Unrelated executables, user hooks, user settings, and historical logs are kept.
+`uninstall` removes only files and registrations that Oxide created. It restores backed-up environment values, removes `~/.oxide/bin/codex.exe` when it matches a release, and removes the Codex `[windows] shell_path` entry and the `[mcp_servers.oxide-bash]` table only when they name an Oxide-owned path. Unrelated executables, user hooks, user settings, and historical logs are kept.
 
 `oxide-shell verify` runs the explicit `--shell` path through the Brush verification contract and does not discover agents.
 
@@ -77,7 +81,7 @@ oxide-shell configure codex  --shell <path> [--codex-home <dir>] [--dry-run] [--
 
 Oxide installs the Windows RTK release pinned in `dependencies/rtk/dependency.toml`. `oxide rtk status` checks it, `oxide rtk update` installs the repository's current pin, and `oxide rtk uninstall` removes only Oxide's versioned RTK files. `oxide install` installs the same pinned release automatically. Updates stage and verify the new version before changing `OXIDE_RTK_PATH`; uninstall restores the prior environment value when it still points into Oxide's managed RTK directory.
 
-Claude Code Bash calls are rewritten by the `oxide-shell hook claude-pre-tool-use` `PreToolUse` hook, which runs `rtk rewrite -- <command>` on every Bash call with a 2-second timeout. The hook uses the rewritten command only when RTK exits 0 or 3 with a changed answer. Any other result, including a timeout or a missing RTK, keeps the original command. When a command is rewritten, the hook prints a visible `systemMessage` of the form `RTK: <original> -> <rewritten>` (each side truncated to about 120 characters). Subagent calls also keep the `OXIDE_AGENT_PATH` export. Set `RTK_DISABLED=1` (also `true`, `yes` or `on`) or `OXIDE_RTK=0` (also `false`, `off` or `no`) to turn the Claude Code rewrite off; `OXIDE_RTK_PATH` names the executable that is used when it exists, otherwise `rtk` on `PATH` is used.
+Claude Code Bash calls are rewritten by the `oxide-shell hook claude-pre-tool-use` `PreToolUse` hook, which runs `rtk rewrite -- <command>` on every Bash call with a 2-second timeout. The hook uses the rewritten command only when RTK exits 0 or 3 with a changed answer. Any other result, including a timeout or a missing RTK, keeps the original command. When a command is rewritten, the hook prints a visible `systemMessage` of the form `RTK: <original> -> <rewritten>` (each side truncated to about 120 characters). Subagent calls also keep the `OXIDE_AGENT_PATH` export. Set `RTK_DISABLED=1` (also `true`, `yes` or `on`) or `OXIDE_RTK=0` (also `false`, `off` or `no`) to turn the Claude Code rewrite off; `OXIDE_RTK_PATH` names the executable that is used when it exists, otherwise `rtk` on `PATH` is used. The pinned RTK release directory (`%LOCALAPPDATA%\Oxide\rtk\<version>`) is placed on the user `Path` by the installer (an older Oxide RTK directory is replaced, and uninstall removes it), so rewritten commands such as `rtk git status` resolve in new terminals. A shell that started before the install does not see that entry: the hook then prefixes the rewritten command with `export PATH="<rtk dir>;$PATH";`, and the MCP `bash` tool adds the directory to the child's `PATH`. If the directory cannot be quoted safely, the hook leaves the command unchanged.
 
 The Brush external-command dispatcher sends supported standalone bare commands resolved through `PATH` through RTK when the pinned binary is available. Path-qualified commands, shell builtins and functions, unknown command roots, interactive terminal contexts, pipelines, redirections, here-documents, process substitutions and command substitutions execute the resolved program directly. `rtk` itself is never wrapped, so `rtk bypass <command> ...` remains an explicit raw-output path. Set `OXIDE_RTK=0` (also accepts `false`, `off` or `no`) for a shell process or session that needs all external commands to run raw.
 
@@ -100,6 +104,18 @@ The Claude Code hook adds Oxide agent-path metadata to Bash calls. Install and u
 ## Agents
 
 Claude Code and Codex are compatibility targets. Shell selection is to be verified for each installed agent version. No stock-agent version has been recorded yet (see [release.md](docs/verification/release.md), section 4). An agent that cannot select Oxide is reported as `unsupported`, and its settings and backups must remain unchanged.
+
+### Codex
+
+Oxide works with stock, latest Codex and carries no Codex fork. It uses three pieces:
+
+- **PATH shim.** `~/.oxide/bin/codex.exe` (built from `oxide-codex`) sits first on the user `Path`. It finds the real `codex` further down `Path`, prepends the active release `bin` directory, sets `OXIDE_CODEX_SHELL` to that `bash.exe`, and starts the real Codex with inherited stdio, forwarding its exit code. It prints `oxide: codex shell -> <bash.exe> (PATH shim; MCP oxide-bash)` unless `OXIDE_QUIET=1`.
+- **MCP server.** `config.toml` registers `[mcp_servers.oxide-bash]` with `command` set to `~/.oxide/bin/oxide-shell.exe`, `args = ["mcp"]` and `tool_timeout_sec = 660`. The server exposes one `bash` tool that runs the active Oxide `bash.exe -c`, with the RTK rewrite, a timeout that kills the process tree, and output capped to its last 30000 characters.
+- **Doctor.** `oxide-shell doctor codex` checks the active release, the shim, the user `Path` order, the MCP registration and any stale `[windows] shell_path`. It prints one JSON object (`status`, `checks`, `line`) on stdout and the `oxide: codex shell -> ...` line on stderr. Exit 0 means ok or fixed, 1 means drift remains. `--fix` repairs what it can; it takes `~/.oxide/doctor.lock` and writes `config.toml` atomically, so concurrent runs do not race.
+
+`oxide install` publishes the shim and runs `doctor codex --fix --no-log` as the `configure Codex bash` step; its outcome carries the doctor's line. A dry run runs the doctor without `--fix`. The step is skipped under `--home` or `--local-app-data`. Re-checks at Codex session start are run by oxcatalyst, which invokes `oxide-shell doctor codex --fix`.
+
+The `configure Codex shell` step is always skipped, so install never writes `[windows] shell_path` into `config.toml`.
 
 ## Upstream pins and verification
 

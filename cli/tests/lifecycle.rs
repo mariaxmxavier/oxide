@@ -366,6 +366,13 @@ impl Runner for World {
                 }
                 Ok(self.verify_exit.get())
             }
+            Some("doctor") => {
+                // The fake Codex doctor reports a healthy wiring that needs no repair.
+                on_line(
+                    r#"{"ok":true,"status":"ok","codex_shell":null,"checks":[],"line":"oxide: codex shell -> fake (ok)"}"#,
+                );
+                Ok(0)
+            }
             Some("configure") => {
                 on_line(&self.configure(&spec.args, &spec.env));
                 if !spec.args.iter().any(|arg| arg == "--dry-run")
@@ -611,6 +618,7 @@ impl Rig {
             "sh.exe",
             "oxide-brush-engine.exe",
             "oxide-shell.exe",
+            "oxide-codex.exe",
         ] {
             fs::write(release.join(name), format!("{name} {marker}"))?;
         }
@@ -902,11 +910,26 @@ fn fresh_install_activates_a_verified_release_and_a_repeat_is_a_no_op() -> TestR
     ensure(
         env.get(PATH).is_some_and(|path| {
             path.starts_with(&format!(
-                "{}\\bin;",
+                "{}\\.oxide\\bin;{}\\bin;",
+                rig.home.display(),
                 rig.release_dir(&record.active.id).display()
             ))
         }),
-        "the active release is not first on Path",
+        "the hook directory and the active release are not first on Path",
+    )?;
+    let rtk_dir = rig
+        .local_app_data
+        .join("Oxide")
+        .join("rtk")
+        .join(RtkPin::embedded().map_err(io::Error::other)?.version)
+        .display()
+        .to_string();
+    ensure(
+        env.get(PATH).is_some_and(|path| {
+            path.split(';')
+                .any(|entry| entry.eq_ignore_ascii_case(&rtk_dir))
+        }),
+        "the pinned RTK release directory is not on Path",
     )?;
     ensure(
         !rig.journal_exists(),
@@ -928,6 +951,29 @@ fn fresh_install_activates_a_verified_release_and_a_repeat_is_a_no_op() -> TestR
         without_logs(tree(&rig.home.join(".oxide"))?) == before,
         "a repeated install changed the installation tree",
     )
+}
+
+#[test]
+fn codex_shim_follows_the_active_release_and_uninstall_removes_it() -> TestResult {
+    let rig = Rig::new()?;
+    let options = Options::default();
+    ensure_no_failure(&rig.install(&options))?;
+
+    let record = rig.record()?.ok_or("no install record")?;
+    let shim = rig.home.join(".oxide").join("bin").join("codex.exe");
+    let published = fs::read(&shim)?;
+    let release_shim = fs::read(
+        rig.release_dir(&record.active.id)
+            .join("bin")
+            .join("oxide-codex.exe"),
+    )?;
+    ensure(
+        published == release_shim,
+        "the PATH shim does not match the active release",
+    )?;
+
+    ensure_no_failure(&rig.uninstall(&options))?;
+    ensure(!shim.exists(), "uninstall left the PATH shim in place")
 }
 
 /// Appends RTK's Claude `PreToolUse` hook to an existing settings file. RTK does not create
@@ -1412,14 +1458,14 @@ fn record_write_failure_rolls_back_a_first_install_completely() -> TestResult {
 #[test]
 fn agent_write_failure_rolls_back_the_hook_helper_and_record() -> TestResult {
     let rig = Rig::new()?;
-    fs::create_dir_all(rig.codex_config().parent().ok_or("no parent")?)?;
-    fs::write(rig.codex_config(), "model = \"o3\"\n")?;
-    rig.world.codex.set(AgentMode::Supported);
-    *rig.state.fail_writes.borrow_mut() = Some("config.toml".to_owned());
+    fs::create_dir_all(rig.settings().parent().ok_or("no parent")?)?;
+    fs::write(rig.settings(), "{}\n")?;
+    rig.world.claude.set(AgentMode::Supported);
+    *rig.state.fail_writes.borrow_mut() = Some("settings.json".to_owned());
     let failed = rig.install(&rig.overrides());
     *rig.state.fail_writes.borrow_mut() = None;
 
-    ensure_failed_at(&failed, "configure-codex")?;
+    ensure_failed_at(&failed, "configure-claude")?;
     ensure(
         rig.record()?.is_none(),
         "a record survived the failed agent write",
@@ -1433,8 +1479,8 @@ fn agent_write_failure_rolls_back_the_hook_helper_and_record() -> TestResult {
         "the hook helper survived the rollback",
     )?;
     ensure(
-        fs::read_to_string(rig.codex_config())? == "model = \"o3\"\n",
-        "the Codex configuration changed",
+        fs::read_to_string(rig.settings())? == "{}\n",
+        "the Claude settings changed",
     )
 }
 
@@ -1747,9 +1793,13 @@ fn legacy_install_is_migrated_and_only_oxide_owned_assets_are_removed() -> TestR
         "the legacy shell path was not replaced",
     )?;
     ensure(
-        env.get(PATH)
-            .is_some_and(|path| !path.split(';').any(|entry| entry.ends_with(r".oxide\bin"))),
-        "the legacy PATH entry survived",
+        env.get(PATH).is_some_and(|path| {
+            path.split(';')
+                .filter(|entry| entry.ends_with(r".oxide\bin"))
+                .count()
+                == 1
+        }),
+        "the hook directory is missing or listed twice on Path",
     )?;
 
     ensure_no_failure(&rig.uninstall(&Options::default()))?;
@@ -1812,10 +1862,9 @@ fn overrides_keep_a_legacy_tree_and_a_release_the_environment_still_names() -> T
 #[test]
 fn upgrade_keeps_a_release_that_a_now_unsupported_agent_still_names() -> TestResult {
     let rig = Rig::new()?;
-    rig.world.codex.set(AgentMode::Supported);
     ensure_no_failure(&rig.install(&Options::default()))?;
     let previous = rig.record()?.ok_or("no record")?.active.id;
-    rig.world.codex.set(AgentMode::Stock);
+    name_release_in_codex(&rig.codex_config(), &rig.bash_for(&previous))?;
     rig.write_build("v2")?;
     ensure_no_failure(&rig.install(&Options::default()))?;
     ensure(
@@ -1848,14 +1897,14 @@ fn recovery_preserves_a_settings_edit_made_after_the_crash() -> TestResult {
 #[test]
 fn a_settings_edit_during_staging_is_not_overwritten() -> TestResult {
     let rig = Rig::new()?;
-    fs::create_dir_all(rig.codex_config().parent().ok_or("no parent")?)?;
-    fs::write(rig.codex_config(), "model = \"o3\"\n")?;
-    rig.world.codex.set(AgentMode::Supported);
-    *rig.world.edit_during_staging.borrow_mut() = Some(rig.codex_config());
+    fs::create_dir_all(rig.settings().parent().ok_or("no parent")?)?;
+    fs::write(rig.settings(), "{}\n")?;
+    rig.world.claude.set(AgentMode::Supported);
+    *rig.world.edit_during_staging.borrow_mut() = Some(rig.settings());
     let failed = rig.install(&Options::default());
-    ensure_failed_at(&failed, "configure-codex")?;
+    ensure_failed_at(&failed, "configure-claude")?;
     ensure(
-        fs::read_to_string(rig.codex_config())? == "model = \"edited\"\n",
+        fs::read_to_string(rig.settings())? == "model = \"edited\"\n",
         "a concurrent edit was overwritten",
     )
 }
@@ -1897,13 +1946,22 @@ fn sibling(rig: &Rig, name: &str) -> Result<PathBuf, Box<dyn Error>> {
     Ok(rig.home.parent().ok_or("no parent")?.join(name))
 }
 
-/// Installs a release with Codex supported, then installs a new build while Codex is stock.
+/// Writes `[windows] shell_path` naming `bash` into the Codex config at `config`, as an earlier
+/// Oxide install did. Install no longer writes that key, so tests that need a Codex home naming a
+/// release create it here.
+fn name_release_in_codex(config: &Path, bash: &str) -> Result<(), Box<dyn Error>> {
+    fs::create_dir_all(config.parent().ok_or("no parent")?)?;
+    let current = fs::read_to_string(config).ok();
+    fs::write(config, merge_codex(current.as_deref(), bash))?;
+    Ok(())
+}
+
+/// Installs a release, makes the Codex config name it, then installs a new build.
 /// Returns the superseded release id, which Codex still names and which is therefore kept.
 fn keep_release_named_by_codex(rig: &Rig) -> Result<String, Box<dyn Error>> {
-    rig.world.codex.set(AgentMode::Supported);
     ensure_no_failure(&rig.install(&Options::default()))?;
     let previous = rig.record()?.ok_or("no record")?.active.id;
-    rig.world.codex.set(AgentMode::Stock);
+    name_release_in_codex(&rig.codex_config(), &rig.bash_for(&previous))?;
     rig.write_build("v2")?;
     ensure_no_failure(&rig.install(&Options::default()))?;
     ensure(
@@ -1922,17 +1980,14 @@ fn codex_configuration_follows_codex_home() -> TestResult {
     let mut rig = Rig::new()?;
     let codex = sibling(&rig, "codex-home")?;
     set_codex_home(&mut rig, &codex);
-    rig.world.codex.set(AgentMode::Supported);
 
     ensure_no_failure(&rig.install(&Options::default()))?;
-    ensure(
-        fs::read_to_string(codex.join("config.toml"))?.contains("shell_path"),
-        "CODEX_HOME did not receive the shell selection",
-    )?;
     ensure(
         !rig.codex_config().exists(),
         "the default ~/.codex was written although CODEX_HOME is set",
     )?;
+    let active = rig.record()?.ok_or("no record")?.active.id;
+    name_release_in_codex(&codex.join("config.toml"), &rig.bash_for(&active))?;
 
     ensure_no_failure(&rig.uninstall(&Options::default()))?;
     ensure(
@@ -1946,16 +2001,11 @@ fn a_home_override_ignores_an_inherited_codex_home() -> TestResult {
     let mut rig = Rig::new()?;
     let inherited = sibling(&rig, "codex-home")?;
     set_codex_home(&mut rig, &inherited);
-    rig.world.codex.set(AgentMode::Supported);
 
     ensure_no_failure(&rig.install(&rig.overrides()))?;
     ensure(
         !inherited.exists(),
         "an install under --home wrote the inherited CODEX_HOME",
-    )?;
-    ensure(
-        fs::read_to_string(rig.codex_config())?.contains("shell_path"),
-        "the overridden profile did not receive the shell selection",
     )
 }
 
@@ -1965,8 +2015,8 @@ fn recorded_codex_home_is_cleaned_after_codex_home_changes() -> TestResult {
     let first = sibling(&rig, "codex-first")?;
     let second = sibling(&rig, "codex-second")?;
     set_codex_home(&mut rig, &first);
-    rig.world.codex.set(AgentMode::Supported);
     ensure_no_failure(&rig.install(&Options::default()))?;
+    let active = rig.record()?.ok_or("no record")?.active.id;
     ensure(
         rig.record()?
             .ok_or("no record")?
@@ -1974,6 +2024,7 @@ fn recorded_codex_home_is_cleaned_after_codex_home_changes() -> TestResult {
             .contains(&first),
         "the Codex directory of the install was not recorded",
     )?;
+    name_release_in_codex(&first.join("config.toml"), &rig.bash_for(&active))?;
 
     set_codex_home(&mut rig, &second);
     ensure_no_failure(&rig.uninstall(&Options::default()))?;
@@ -1989,13 +2040,12 @@ fn a_release_named_only_by_a_recorded_codex_home_is_kept() -> TestResult {
     let mut rig = Rig::new()?;
     let first = sibling(&rig, "codex-first")?;
     set_codex_home(&mut rig, &first);
-    rig.world.codex.set(AgentMode::Supported);
     ensure_no_failure(&rig.install(&Options::default()))?;
     let previous = rig.record()?.ok_or("no record")?.active.id;
+    name_release_in_codex(&first.join("config.toml"), &rig.bash_for(&previous))?;
 
     let second = sibling(&rig, "codex-second")?;
     set_codex_home(&mut rig, &second);
-    rig.world.codex.set(AgentMode::Stock);
     rig.write_build("v2")?;
     ensure_no_failure(&rig.install(&Options::default()))?;
     ensure(
@@ -2010,9 +2060,9 @@ fn a_release_named_only_by_a_recorded_codex_home_is_kept() -> TestResult {
 #[test]
 fn a_record_without_codex_homes_still_covers_the_default_codex_directory() -> TestResult {
     let mut rig = Rig::new()?;
-    rig.world.codex.set(AgentMode::Supported);
     ensure_no_failure(&rig.install(&Options::default()))?;
     let previous = rig.record()?.ok_or("no record")?.active.id;
+    name_release_in_codex(&rig.codex_config(), &rig.bash_for(&previous))?;
 
     // A record written before Codex directories were listed, when `~/.codex` was always used.
     let record = rig.home.join(".oxide").join("install.json");
@@ -2024,7 +2074,6 @@ fn a_record_without_codex_homes_still_covers_the_default_codex_directory() -> Te
 
     let moved = sibling(&rig, "codex-home")?;
     set_codex_home(&mut rig, &moved);
-    rig.world.codex.set(AgentMode::Stock);
     rig.write_build("v2")?;
     ensure_no_failure(&rig.install(&Options::default()))?;
     ensure(
@@ -2127,14 +2176,13 @@ fn an_interrupted_codex_activation_is_rolled_back_in_its_own_codex_home() -> Tes
     fs::create_dir_all(&codex)?;
     fs::write(codex.join("config.toml"), "model = \"o3\"\n")?;
     set_codex_home(&mut rig, &codex);
-    rig.world.codex.set(AgentMode::Supported);
     *rig.world.crash_env_set.borrow_mut() = Some(PATH.to_owned());
     crashes(|| rig.install(&Options::default()))?;
     *rig.world.crash_env_set.borrow_mut() = None;
     ensure(rig.journal_exists(), "the crash left no journal")?;
     ensure(
-        fs::read_to_string(codex.join("config.toml"))?.contains("shell_path"),
-        "the crash happened before Codex was configured",
+        fs::read_to_string(codex.join("config.toml"))? == "model = \"o3\"\n",
+        "the crash changed the Codex configuration",
     )?;
 
     let moved = sibling(&rig, "codex-moved")?;

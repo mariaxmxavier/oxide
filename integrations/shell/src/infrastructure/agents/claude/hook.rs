@@ -6,10 +6,12 @@
 //! Input it cannot use, and a call that needs no change, produce no output and exit code 0.
 
 use std::io::Read;
+use std::path::PathBuf;
 
 use serde_json::{Map, Value, json};
 
 use crate::domain::agent_path::{chain, export_prefixed};
+use crate::domain::tool_path::resolvable_prefix;
 
 /// Largest hook payload read; anything beyond is ignored.
 const MAX_INPUT_BYTES: u64 = 1 << 20;
@@ -21,6 +23,13 @@ const MESSAGE_CHARS: usize = 120;
 pub trait CommandRewriter {
     /// Returns the rewritten command, or `None` to keep `command`.
     fn rewrite(&self, command: &str) -> Option<String>;
+
+    /// Directory of the executable that `rewrite` runs, when it is named by an absolute path.
+    /// The shell that runs a rewritten command must find its tools there, so the hook puts it
+    /// on `PATH` first when the running shell does not have it.
+    fn tool_dir(&self) -> Option<PathBuf> {
+        None
+    }
 }
 
 impl<F> CommandRewriter for F
@@ -36,11 +45,23 @@ where
 ///
 /// The command is first rewritten by `rewriter`; when `agent_id` is non-empty the result is
 /// prefixed with the `OXIDE_AGENT_PATH` export. A rewrite is announced with a `systemMessage`.
+/// The `PATH` of this process decides whether the rewrite needs a `PATH` prefix.
 #[must_use]
 pub fn respond(
     input: impl Read,
     inherited: Option<&str>,
     rewriter: &dyn CommandRewriter,
+) -> Option<String> {
+    let path_env = std::env::var("PATH").ok();
+    respond_with_path(input, inherited, rewriter, path_env.as_deref())
+}
+
+/// [`respond`] with the `PATH` the shell that runs the command is assumed to have.
+fn respond_with_path(
+    input: impl Read,
+    inherited: Option<&str>,
+    rewriter: &dyn CommandRewriter,
+    path_env: Option<&str>,
 ) -> Option<String> {
     let mut text = String::new();
     input.take(MAX_INPUT_BYTES).read_to_string(&mut text).ok()?;
@@ -50,15 +71,21 @@ pub fn respond(
     }
     let tool_input = payload.get("tool_input")?.as_object()?;
     let original = tool_input.get("command")?.as_str()?;
-    let rewritten = rewriter.rewrite(original).filter(|text| text != original);
-    let base = rewritten.as_deref().unwrap_or(original);
+    let shown = rewriter.rewrite(original).filter(|text| text != original);
+    // A rewrite runs only when its tool directory can be made resolvable (fail open otherwise).
+    let prefix = resolvable_prefix(rewriter.tool_dir().as_deref(), path_env);
+    let rewritten = shown.filter(|_| prefix.is_some());
+    let base = match (&rewritten, &prefix) {
+        (Some(text), Some(prefix)) => format!("{prefix}{text}"),
+        _ => original.to_owned(),
+    };
     let agent_id = payload
         .get("agent_id")
         .and_then(Value::as_str)
         .unwrap_or_default();
     let command = match chain(inherited, agent_id) {
-        Some(path) if !agent_id.is_empty() => export_prefixed(&path, base),
-        _ => base.to_owned(),
+        Some(path) if !agent_id.is_empty() => export_prefixed(&path, &base),
+        _ => base,
     };
     if command == original {
         return None;

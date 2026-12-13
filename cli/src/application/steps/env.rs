@@ -45,10 +45,15 @@ fn without_owned(layout: &Layout, path: &str) -> String {
         .join(";")
 }
 
-/// `current` with Oxide's managed entries removed and the active Oxide and RTK bins first.
+/// `current` with Oxide's managed entries removed and the Oxide hook directory, the active Oxide
+/// and RTK bins first. The hook directory leads so the value matches what the Codex doctor writes.
 #[must_use]
 pub fn desired_path(layout: &Layout, current: &str, bin: &Path, rtk_bin: &Path) -> String {
-    let bins = [bin.display().to_string(), rtk_bin.display().to_string()];
+    let bins = [
+        layout.bin_dir().display().to_string(),
+        bin.display().to_string(),
+        rtk_bin.display().to_string(),
+    ];
     let mut parts = bins.to_vec();
     parts.extend(
         entries(current)
@@ -324,13 +329,13 @@ mod tests {
     }
 
     #[test]
-    fn desired_path_puts_the_release_first_and_drops_old_oxide_entries() {
+    fn desired_path_puts_the_hook_dir_then_release_first_and_drops_old_oxide_entries() {
         let current = r"C:\tools;C:\Users\tester\.oxide\releases\oxide-old\bin;C:\Users\tester\.oxide\bin;C:\Users\tester\AppData\Local\Oxide\rtk\1.2.0;C:\git";
         let bin = Path::new(r"C:\Users\tester\.oxide\releases\oxide-new\bin");
         let rtk_bin = Path::new(r"C:\Users\tester\AppData\Local\Oxide\rtk\1.3.0");
         assert_eq!(
             desired_path(&layout(), current, bin, rtk_bin),
-            r"C:\Users\tester\.oxide\releases\oxide-new\bin;C:\Users\tester\AppData\Local\Oxide\rtk\1.3.0;C:\tools;C:\git"
+            r"C:\Users\tester\.oxide\bin;C:\Users\tester\.oxide\releases\oxide-new\bin;C:\Users\tester\AppData\Local\Oxide\rtk\1.3.0;C:\tools;C:\git"
         );
     }
 

@@ -9,3 +9,4 @@ pub mod checks;
 pub mod commands;
 pub mod environment;
 pub mod execution;
+pub mod tool_path;
