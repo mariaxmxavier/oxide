@@ -358,7 +358,7 @@
       "scope": "source",
       "path": "runtime/tests/posix_paths.rs",
       "pattern": "rtk",
-      "count": 2,
+      "count": 4,
       "disposition": "current-integration",
       "reason": "Oxide's live, current RTK integration: Oxide installs, configures and invokes the independent rtk.exe tool. This is the current product name, not the retired oxide-rtk helper.",
       "owner": "integrations track"

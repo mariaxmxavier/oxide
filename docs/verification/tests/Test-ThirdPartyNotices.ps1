@@ -105,7 +105,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
     $plan = New-NoticePlan -RepoRoot $repoRoot -SpdxDirectory $spdxDirectory -HolderEvidencePath $holderEvidencePath
     $distinctPackages = @($plan.Entries | ForEach-Object { "$($_.Package) $($_.Version)" } | Sort-Object -Unique).Count
     Assert-Equal 'every Cargo.lock package has an entry' $plan.PackageCount $distinctPackages
-    Assert-Equal 'real plan lists 524 locked packages' 524 $plan.PackageCount
+    Assert-Equal 'real plan lists 549 locked packages' 549 $plan.PackageCount
     Assert-Equal 'real plan has no first-party license warnings' 0 @($plan.Warnings).Count
     $firstPartyRows = @($plan.Entries | Where-Object { $_.Origin -eq 'first-party' })
     Assert-Equal 'first-party crates are three' 3 $firstPartyRows.Count
@@ -123,7 +123,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
     $rEfiLines = @($rEfiText -split "`n")
     Report-Result 'r-efi MIT text carries the three registry holder lines' ($rEfiLines -ccontains 'Copyright (C) 2017-2023 Red Hat, Inc.' -and $rEfiLines -ccontains 'Copyright (C) 2019-2023 Microsoft Corporation' -and $rEfiLines -ccontains 'Copyright (C) 2022-2023 David Rheinsberg' -and $rEfiText -cnotlike '*<year>*') 'r-efi holder lines missing or placeholder left'
     $unresolved = @($plan.Entries | Where-Object { $_.Placeholders } | ForEach-Object { "$($_.Package) $($_.Version)" } | Sort-Object -Unique)
-    Assert-Equal 'placeholders remain only for packages without a registry holder' 15 $unresolved.Count
+    Assert-Equal 'placeholders remain only for packages without a registry holder' 16 $unresolved.Count
     Report-Result 'unresolved placeholders exclude the four holder packages' (@($unresolved | Where-Object { $_ -match '^(wasite|r-efi|winapi-)' }).Count -eq 0) 'a holder package still reports a placeholder'
 
     $holderFixture = Join-Path $tempRoot 'holders'
@@ -153,7 +153,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
     Copy-Item -LiteralPath (Join-Path $spdxDirectory 'manifest.json') -Destination $emptySpdx
     Assert-Throws 'plan fails when canonical texts are missing' {
         New-NoticePlan -RepoRoot $repoRoot -SpdxDirectory $emptySpdx
-    } 'Cannot produce complete notices for 19 package\(s\)'
+    } 'Cannot produce complete notices for 20 package\(s\)'
 
     # 7. Recovery: a failed write leaves the previous bundle byte-identical; a retry succeeds identically.
     $outputRoot = Join-Path $tempRoot 'bundle'

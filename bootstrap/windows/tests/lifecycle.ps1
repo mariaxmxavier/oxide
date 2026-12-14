@@ -232,11 +232,17 @@ $environment = @{
             -not (Test-Path -LiteralPath (Join-Path $entry 'claude.cmd'))
     }) -join ';'
 }
+# Read the stored value unexpanded: the test overrides USERPROFILE, which would change how a
+# REG_EXPAND_SZ Path such as `%USERPROFILE%\go\bin` expands without the stored value changing.
+function Get-StoredUserVariable([string] $Name) {
+    $key = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey('Environment')
+    try { $key.GetValue($Name, $null, [Microsoft.Win32.RegistryValueOptions]::DoNotExpandEnvironmentNames) } finally { $key.Dispose() }
+}
 $previousEnvironment = @{}
 $userVariables = @('Path', 'OXIDE_TRACE_PATH', 'CLAUDE_CODE_GIT_BASH_PATH')
 $userValues = @{}
 foreach ($name in $userVariables) {
-    $userValues[$name] = [Environment]::GetEnvironmentVariable($name, 'User')
+    $userValues[$name] = Get-StoredUserVariable $name
 }
 
 New-Item -ItemType Directory -Path $sandbox | Out-Null
@@ -393,7 +399,7 @@ try {
     }
 
     foreach ($name in $userVariables) {
-        if ([Environment]::GetEnvironmentVariable($name, 'User') -cne $userValues[$name]) {
+        if ((Get-StoredUserVariable $name) -cne $userValues[$name]) {
             throw "The lifecycle test changed the persistent user variable $name."
         }
     }
