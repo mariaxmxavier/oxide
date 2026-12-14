@@ -123,7 +123,7 @@ impl StepId {
             StepId::ConfigureCodex => "configure Codex shell",
             StepId::Rtk => "install pinned RTK",
             StepId::UserEnv => "activate user environment",
-            StepId::ConfigureCodexBash => "configure Codex shell",
+            StepId::ConfigureCodexBash => "configure Codex Oxide shell",
             StepId::RtkSetup => "configure global RTK",
             StepId::Verify => "verify shell",
             StepId::Commit => "commit install",

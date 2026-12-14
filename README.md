@@ -116,9 +116,9 @@ Oxide works with stock, latest Codex and carries no Codex fork. It uses three pi
 
 - **Claude doctor.** `oxide-shell doctor claude` checks that the user `CLAUDE_CODE_GIT_BASH_PATH` names the stable `~\.oxide\oxide\bash.exe` (or, before that exists, the active release's `bash.exe`). An unset value, a value naming a file that does not exist, and a value naming any other shell are drift (exit 1, with the reason on stderr), because Claude Code would otherwise silently auto-detect a different shell. `--fix` sets the variable to that stable path. It prints the same JSON shape as the Codex doctor (with `claude_shell` in place of `codex_shell`) and the `oxide: claude shell -> ...` line, and it shares `~/.oxide/doctor.lock` with the Codex doctor. Exit codes match the Codex doctor. `OXIDE_DOCTOR_USER_ENV_FILE` is a test-only seam: when set, the doctor reads and writes that file instead of the user environment. Production runs must leave it unset.
 
-`oxide install` publishes the shim and runs `doctor codex --fix --no-log` as the `configure Codex shell` step; its outcome carries the doctor's line. A dry run runs the doctor without `--fix`. The step is skipped under `--home` or `--local-app-data`. Re-checks at Codex session start are run by oxcatalyst, which invokes `oxide-shell doctor codex --fix`.
+`oxide install` publishes the shim and runs `doctor codex --fix --no-log` as the `configure Codex Oxide shell` step; its outcome carries the doctor's line. A dry run runs the doctor without `--fix`. The step is skipped under `--home` or `--local-app-data`. Re-checks at Codex session start are run by oxcatalyst, which invokes `oxide-shell doctor codex --fix`.
 
-The `configure Codex shell` step is always skipped, so install never writes `[windows] shell_path` into `config.toml`.
+The `configure Codex Oxide shell` step is always skipped, so install never writes `[windows] shell_path` into `config.toml`.
 
 ## Upstream pins and verification
 
