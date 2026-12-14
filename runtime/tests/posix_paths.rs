@@ -111,3 +111,42 @@ fn every_bundled_utility_the_hook_skips_is_a_builtin() -> std::io::Result<()> {
     );
     Ok(())
 }
+
+#[test]
+fn every_command_an_agent_expects_is_available_in_the_shell() -> std::io::Result<()> {
+    let commands = [
+        "grep", "sed", "awk", "which", "diff", "head", "tail", "wc", "sort", "uniq", "tr", "cut",
+        "tee", "xargs", "find", "env", "mktemp", "basename", "dirname", "realpath", "touch",
+        "chmod", "ls", "cat",
+    ];
+    let probes = format!(
+        "for c in {}; do [ \"$(type -t $c)\" = builtin ] || echo NOT-BUILTIN $c; done",
+        commands.join(" ")
+    );
+    let output = bash(&probes)?;
+    assert_eq!(stdout(&output), "", "{output:?}");
+    Ok(())
+}
+
+#[test]
+fn the_added_commands_do_real_work_on_posix_paths() -> std::io::Result<()> {
+    let name = format!("oxide-posix-tools-{}", std::process::id());
+    let script = format!(
+        "printf 'alpha 1\\nbeta 2\\ngamma 3\\n' > /tmp/{name}.a \
+         && printf 'alpha 1\\nbeta 9\\ngamma 3\\n' > /tmp/{name}.b \
+         && grep -c a /tmp/{name}.a \
+         && sed -n 2p /tmp/{name}.a \
+         && awk '{{ s += $2 }} END {{ print s }}' /tmp/{name}.a \
+         && (diff /tmp/{name}.a /tmp/{name}.b; test $? -eq 1) \
+         && which ls"
+    );
+    let output = bash(&script)?;
+    for suffix in ["a", "b"] {
+        let _ = std::fs::remove_file(std::env::temp_dir().join(format!("{name}.{suffix}")));
+    }
+    assert!(output.status.success(), "{output:?}");
+    let text = stdout(&output);
+    assert!(text.contains("3\nbeta 2\n6\n"), "{text}");
+    assert!(text.contains("beta"), "{text}");
+    Ok(())
+}

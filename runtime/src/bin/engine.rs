@@ -30,7 +30,13 @@ fn dispatch(rest: &[OsString]) -> i32 {
     };
     let function: BundledFn = *function;
     let mut argv = vec![name.clone()];
-    if oxide_runtime::takes_paths(&name_text) {
+    if oxide_runtime::takes_mixed_operands(&name_text) {
+        argv.extend(
+            operands
+                .iter()
+                .map(|arg| oxide_runtime::native_operand_if_file(arg)),
+        );
+    } else if oxide_runtime::takes_paths(&name_text) {
         argv.extend(
             operands
                 .iter()

@@ -1,5 +1,7 @@
 //! Oxide launch and trace support for upstream Brush.
 
+pub mod tools;
+
 use std::fs::{self, OpenOptions};
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -243,6 +245,27 @@ const PATH_UTILITIES: &[&str] = &[
     "xargs",
 ];
 
+/// Utilities that mix patterns or scripts with file operands: only operands that name an existing
+/// file after translation are translated, so a pattern such as `/tmp/x` is left alone.
+const MIXED_UTILITIES: &[&str] = &["grep", "sed", "awk", "diff", "chmod"];
+
+/// Whether the bundled utility `name` takes file operands mixed with patterns or scripts.
+#[must_use]
+pub fn takes_mixed_operands(name: &str) -> bool {
+    MIXED_UTILITIES.contains(&name)
+}
+
+/// Translates a POSIX-style operand only when the translated path exists and the original does not.
+#[must_use]
+pub fn native_operand_if_file(arg: &std::ffi::OsStr) -> std::ffi::OsString {
+    let translated = native_operand(arg);
+    if translated != arg && !Path::new(arg).exists() && Path::new(&translated).exists() {
+        translated
+    } else {
+        arg.to_os_string()
+    }
+}
+
 /// Whether the bundled utility `name` takes file names as operands.
 #[must_use]
 pub fn takes_paths(name: &str) -> bool {
@@ -268,6 +291,9 @@ pub fn bundled_commands() -> std::collections::HashMap<String, fn(Vec<std::ffi::
         "xargs".to_string(),
         xargs as fn(Vec<std::ffi::OsString>) -> i32,
     );
+    for (name, command) in tools::commands() {
+        commands.insert(name.to_string(), command);
+    }
     commands
 }
 

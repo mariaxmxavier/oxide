@@ -1,16 +1,16 @@
 # Third-party notices
 
-Cargo.lock SHA-256: `f5cccf3b6db17d5ca2f3917d74e01c44620cc74724accf4be0a92ab927e608a0`. Packages in Cargo.lock: 524. Packages with license text: 524. Table rows: 825.
+Cargo.lock SHA-256: `72faa4478b06ca790512b23283121feacec45a5f1ffd68eac7ef069b9f0b794e`. Packages in Cargo.lock: 549. Packages with license text: 549. Table rows: 858.
 
 Text sources, in order of use:
-- **crate source file** (783 rows): license or notice file shipped inside the exact Cargo registry source package.
-- **canonical SPDX** (38 rows): the package ships no license file, so the canonical text of each identifier in its declared expression is used. Vendored from SPDX license-list-data at `cc4fe1ac462bd3ad3c81a07234baf7d9541ee871` (see `docs/verification/spdx/manifest.json`), SHA-256 verified before use.
+- **crate source file** (815 rows): license or notice file shipped inside the exact Cargo registry source package.
+- **canonical SPDX** (39 rows): the package ships no license file, so the canonical text of each identifier in its declared expression is used. Vendored from SPDX license-list-data at `cc4fe1ac462bd3ad3c81a07234baf7d9541ee871` (see `docs/verification/spdx/manifest.json`), SHA-256 verified before use.
 - **first-party** (3 rows): the repository `LICENSE` file, for workspace crates.
 - **vendored crate** (1 rows): the LICENSE file shipped in the path-patched third-party crate under `vendor/`, not the repository license.
 
 Copyright holders: 4 canonical MIT rows have the placeholder line `Copyright (c) <year> <copyright holders>` replaced by copyright lines that appear verbatim in that package's registry source (evidence in `docs/verification/notices-holders.json`). No holder was supplied or invented for any other row.
 
-Still unresolved: the placeholder line was left as published for these packages, because their registry source names no copyright holder: base64-simd 0.8.0, blake2b_simd 1.0.5, block2 0.6.2, dispatch2 0.3.1, fluent-langneg 0.13.1, intl_pluralrules 7.0.2, objc2 0.6.5, objc2-core-foundation 0.3.2, objc2-core-services 0.3.2, objc2-encode 4.1.0, objc2-io-kit 0.3.2, objc2-system-configuration 0.3.2, utf8-chars 3.0.7, valuable 0.1.1, vsimd 0.8.0. Each needs a holder from its owner before release.
+Still unresolved: the placeholder line was left as published for these packages, because their registry source names no copyright holder: base64-simd 0.8.0, blake2b_simd 1.0.5, block2 0.6.2, difflib 0.4.0, dispatch2 0.3.1, fluent-langneg 0.13.1, intl_pluralrules 7.0.2, objc2 0.6.5, objc2-core-foundation 0.3.2, objc2-core-services 0.3.2, objc2-encode 4.1.0, objc2-io-kit 0.3.2, objc2-system-configuration 0.3.2, utf8-chars 3.0.7, valuable 0.1.1, vsimd 0.8.0. Each needs a holder from its owner before release.
 
 | Package | Version | Declared license | Text source | Included text | Source file |
 |---|---|---|---|---|---|
@@ -50,6 +50,8 @@ Still unresolved: the placeholder line was left as published for these packages,
 | `async-trait` | `0.1.92` | `MIT OR Apache-2.0` | crate source file | `licenses/23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3.txt` | `LICENSE-MIT` |
 | `autocfg` | `1.5.1` | `Apache-2.0 OR MIT` | crate source file | `licenses/a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2.txt` | `LICENSE-APACHE` |
 | `autocfg` | `1.5.1` | `Apache-2.0 OR MIT` | crate source file | `licenses/27995d58ad5c1145c1a8cd86244ce844886958a35eb2b78c6b772748669999ac.txt` | `LICENSE-MIT` |
+| `awk-rs` | `0.2.0` | `MIT OR Apache-2.0` | crate source file | `licenses/3758798c35fa6aa351da1b9eb5769a67e850cf5b414a6fb19c9f9b6ca3ad49a8.txt` | `LICENSE-APACHE` |
+| `awk-rs` | `0.2.0` | `MIT OR Apache-2.0` | crate source file | `licenses/dc51ca6634394df53bd15a4cd589d13cc2fd5b6b9ed3dfe2b7a44cfeec2977bd.txt` | `LICENSE-MIT` |
 | `backtrace` | `0.3.77` | `MIT OR Apache-2.0` | crate source file | `licenses/a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2.txt` | `LICENSE-APACHE` |
 | `backtrace` | `0.3.77` | `MIT OR Apache-2.0` | crate source file | `licenses/378f5840b258e2779c39418f3f2d7b2ba96f1c7917dd6be0713f88305dbda397.txt` | `LICENSE-MIT` |
 | `base64-simd` | `0.8.0` | `MIT` | canonical SPDX MIT (rev cc4fe1ac462b) | `licenses/b05785f9f18e6716bab63424b11454513b9943a222595b70411009202fc592b5.txt` | `spdx/MIT.txt` |
@@ -107,8 +109,12 @@ Still unresolved: the placeholder line was left as published for these packages,
 | `clap` | `4.6.10` | `MIT OR Apache-2.0` | crate source file | `licenses/6efb0476a1cc085077ed49357026d8c173bf33017278ef440f222fb9cbcb66e6.txt` | `LICENSE-MIT` |
 | `clap_builder` | `4.6.10` | `MIT OR Apache-2.0` | crate source file | `licenses/249fdb6694467dd615b259f7ddde07be3f8ae5a72cecebb0e24f6629af4215fe.txt` | `LICENSE-APACHE` |
 | `clap_builder` | `4.6.10` | `MIT OR Apache-2.0` | crate source file | `licenses/6efb0476a1cc085077ed49357026d8c173bf33017278ef440f222fb9cbcb66e6.txt` | `LICENSE-MIT` |
+| `clap_complete` | `4.6.12` | `MIT OR Apache-2.0` | crate source file | `licenses/249fdb6694467dd615b259f7ddde07be3f8ae5a72cecebb0e24f6629af4215fe.txt` | `LICENSE-APACHE` |
+| `clap_complete` | `4.6.12` | `MIT OR Apache-2.0` | crate source file | `licenses/6efb0476a1cc085077ed49357026d8c173bf33017278ef440f222fb9cbcb66e6.txt` | `LICENSE-MIT` |
 | `clap_lex` | `1.1.2` | `MIT OR Apache-2.0` | crate source file | `licenses/249fdb6694467dd615b259f7ddde07be3f8ae5a72cecebb0e24f6629af4215fe.txt` | `LICENSE-APACHE` |
 | `clap_lex` | `1.1.2` | `MIT OR Apache-2.0` | crate source file | `licenses/6efb0476a1cc085077ed49357026d8c173bf33017278ef440f222fb9cbcb66e6.txt` | `LICENSE-MIT` |
+| `clap_mangen` | `0.3.4` | `MIT OR Apache-2.0` | crate source file | `licenses/249fdb6694467dd615b259f7ddde07be3f8ae5a72cecebb0e24f6629af4215fe.txt` | `LICENSE-APACHE` |
+| `clap_mangen` | `0.3.4` | `MIT OR Apache-2.0` | crate source file | `licenses/6efb0476a1cc085077ed49357026d8c173bf33017278ef440f222fb9cbcb66e6.txt` | `LICENSE-MIT` |
 | `color-print` | `0.3.7` | `MIT OR Apache-2.0` | crate source file | `licenses/62c7a1e35f56406896d7aa7ca52d0cc0d272ac022b5d2796e7d6905db8a3636a.txt` | `LICENSE-APACHE` |
 | `color-print` | `0.3.7` | `MIT OR Apache-2.0` | crate source file | `licenses/23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3.txt` | `LICENSE-MIT` |
 | `color-print-proc-macro` | `0.3.7` | `MIT OR Apache-2.0` | crate source file | `licenses/62c7a1e35f56406896d7aa7ca52d0cc0d272ac022b5d2796e7d6905db8a3636a.txt` | `LICENSE-APACHE` |
@@ -165,6 +171,11 @@ Still unresolved: the placeholder line was left as published for these packages,
 | `data-encoding-macro-internal` | `0.1.19` | `MIT` | crate source file | `licenses/b68ad1a3367b825447089e1f8d6829b97f47a89eb78d2f4ebaef4672f5606186.txt` | `LICENSE` |
 | `derive_more` | `2.1.1` | `MIT` | crate source file | `licenses/8a35369f3ca263b3c62fbb5032947e53b6bfebc6c8a4d1bb982de1c069f6fba5.txt` | `LICENSE` |
 | `derive_more-impl` | `2.1.1` | `MIT` | crate source file | `licenses/8a35369f3ca263b3c62fbb5032947e53b6bfebc6c8a4d1bb982de1c069f6fba5.txt` | `LICENSE` |
+| `diff` | `0.1.13` | `MIT OR Apache-2.0` | crate source file | `licenses/b40930bbcf80744c86c46a12bc9da056641d722716c378f5659b9e555ef833e1.txt` | `LICENSE-APACHE` |
+| `diff` | `0.1.13` | `MIT OR Apache-2.0` | crate source file | `licenses/c5de694d2f7a6084593c7280222149b683f084103f9627be3a22ed5eee4ce86c.txt` | `LICENSE-MIT` |
+| `difflib` | `0.4.0` | `MIT` | canonical SPDX MIT (rev cc4fe1ac462b) | `licenses/b05785f9f18e6716bab63424b11454513b9943a222595b70411009202fc592b5.txt` | `spdx/MIT.txt` |
+| `diffutils` | `0.6.0` | `MIT OR Apache-2.0` | crate source file | `licenses/62c7a1e35f56406896d7aa7ca52d0cc0d272ac022b5d2796e7d6905db8a3636a.txt` | `LICENSE-APACHE` |
+| `diffutils` | `0.6.0` | `MIT OR Apache-2.0` | crate source file | `licenses/23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3.txt` | `LICENSE-MIT` |
 | `digest` | `0.10.7` | `MIT OR Apache-2.0` | crate source file | `licenses/a9040321c3712d8fd0b09cf52b17445de04a23a10165049ae187cd39e5c86be5.txt` | `LICENSE-APACHE` |
 | `digest` | `0.10.7` | `MIT OR Apache-2.0` | crate source file | `licenses/9e0dfd2dd4173a530e238cb6adb37aa78c34c6bc7444e0e10c1ab5d8881f63ba.txt` | `LICENSE-MIT` |
 | `digest` | `0.11.3` | `MIT OR Apache-2.0` | crate source file | `licenses/a9040321c3712d8fd0b09cf52b17445de04a23a10165049ae187cd39e5c86be5.txt` | `LICENSE-APACHE` |
@@ -191,6 +202,7 @@ Still unresolved: the placeholder line was left as published for these packages,
 | `etcetera` | `0.11.0` | `MIT OR Apache-2.0` | crate source file | `licenses/62c7a1e35f56406896d7aa7ca52d0cc0d272ac022b5d2796e7d6905db8a3636a.txt` | `LICENSE-APACHE` |
 | `etcetera` | `0.11.0` | `MIT OR Apache-2.0` | crate source file | `licenses/23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3.txt` | `LICENSE-MIT` |
 | `faccess` | `0.2.4` | `MIT` | crate source file | `licenses/5d2a49de34ab726b1bf4b0361ed7e683548ae488e21d2dfaf64e59056120f2da.txt` | `LICENSE.txt` |
+| `fancy-regex` | `0.18.0` | `MIT` | crate source file | `licenses/3bc70e239e91272782006c638fc0452a714d384224f11f0923036b7be07cf9b5.txt` | `LICENSE` |
 | `fancy-regex` | `0.19.2` | `MIT` | crate source file | `licenses/3bc70e239e91272782006c638fc0452a714d384224f11f0923036b7be07cf9b5.txt` | `LICENSE` |
 | `fancy-regex` | `0.20.2` | `MIT` | crate source file | `licenses/3bc70e239e91272782006c638fc0452a714d384224f11f0923036b7be07cf9b5.txt` | `LICENSE` |
 | `fastrand` | `2.5.0` | `Apache-2.0 OR MIT` | crate source file | `licenses/a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2.txt` | `LICENSE-APACHE` |
@@ -204,6 +216,7 @@ Still unresolved: the placeholder line was left as published for these packages,
 | `fixed_decimal` | `0.7.3` | `Unicode-3.0` | crate source file | `licenses/f367c1b8e1aa262435251e442901da4607b4650e0e63a026f5044473ecfb90f2.txt` | `LICENSE` |
 | `flate2` | `1.1.11` | `MIT OR Apache-2.0` | crate source file | `licenses/a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2.txt` | `LICENSE-APACHE` |
 | `flate2` | `1.1.11` | `MIT OR Apache-2.0` | crate source file | `licenses/025436edff4cfcdde17a5811fdea78892d8482efd1abdec5a17872d07a4f2112.txt` | `LICENSE-MIT` |
+| `float-cmp` | `0.10.0` | `MIT` | crate source file | `licenses/40be1e77825d7e49485a2e43d89bed29dfff29f8f529e71d3c683656021f0d08.txt` | `LICENSE` |
 | `fluent` | `0.17.0` | `Apache-2.0 OR MIT` | crate source file | `licenses/5db2b182453ff32ed40f7da63589c9667a3f8bd8b16b1471b152caae56f77e45.txt` | `LICENSE-APACHE` |
 | `fluent` | `0.17.0` | `Apache-2.0 OR MIT` | crate source file | `licenses/49c0b000c03731d9e3970dc059ad4ca345d773681f4a612b0024435b663e0220.txt` | `LICENSE-MIT` |
 | `fluent-bundle` | `0.16.0` | `Apache-2.0 OR MIT` | crate source file | `licenses/5db2b182453ff32ed40f7da63589c9667a3f8bd8b16b1471b152caae56f77e45.txt` | `LICENSE-APACHE` |
@@ -290,6 +303,8 @@ Still unresolved: the placeholder line was left as published for these packages,
 | `icu_properties` | `2.4.0` | `Unicode-3.0` | crate source file | `licenses/f367c1b8e1aa262435251e442901da4607b4650e0e63a026f5044473ecfb90f2.txt` | `LICENSE` |
 | `icu_properties_data` | `2.4.0` | `Unicode-3.0` | crate source file | `licenses/f367c1b8e1aa262435251e442901da4607b4650e0e63a026f5044473ecfb90f2.txt` | `LICENSE` |
 | `icu_provider` | `2.4.0` | `Unicode-3.0` | crate source file | `licenses/f367c1b8e1aa262435251e442901da4607b4650e0e63a026f5044473ecfb90f2.txt` | `LICENSE` |
+| `icu_segmenter` | `2.4.0` | `Unicode-3.0` | crate source file | `licenses/f367c1b8e1aa262435251e442901da4607b4650e0e63a026f5044473ecfb90f2.txt` | `LICENSE` |
+| `icu_segmenter_data` | `2.4.0` | `Unicode-3.0` | crate source file | `licenses/f367c1b8e1aa262435251e442901da4607b4650e0e63a026f5044473ecfb90f2.txt` | `LICENSE` |
 | `icu_time` | `2.4.0` | `Unicode-3.0` | crate source file | `licenses/f367c1b8e1aa262435251e442901da4607b4650e0e63a026f5044473ecfb90f2.txt` | `LICENSE` |
 | `icu_time_data` | `2.4.0` | `Unicode-3.0` | crate source file | `licenses/f367c1b8e1aa262435251e442901da4607b4650e0e63a026f5044473ecfb90f2.txt` | `LICENSE` |
 | `ident_case` | `1.0.1` | `MIT/Apache-2.0` | crate source file | `licenses/508a77d2e7b51d98adeed32648ad124b7b30241a8e70b2e72c99f92d8e5874d1.txt` | `LICENSE` |
@@ -371,6 +386,7 @@ Still unresolved: the placeholder line was left as published for these packages,
 | `nix` | `0.32.0` | `MIT` | crate source file | `licenses/66e3ee1fa7f909ad3c612d556f2a0cdabcd809ad6e66f3b0605015ac64841b70.txt` | `LICENSE` |
 | `nom` | `7.1.3` | `MIT` | crate source file | `licenses/4dbda04344456f09a7a588140455413a9ac59b6b26a1ef7cdf9c800c012d87f0.txt` | `LICENSE` |
 | `nom` | `8.0.0` | `MIT` | crate source file | `licenses/4dbda04344456f09a7a588140455413a9ac59b6b26a1ef7cdf9c800c012d87f0.txt` | `LICENSE` |
+| `normalize-line-endings` | `0.3.0` | `Apache-2.0` | crate source file | `licenses/b40930bbcf80744c86c46a12bc9da056641d722716c378f5659b9e555ef833e1.txt` | `LICENSE` |
 | `normalize-path` | `0.2.3` | `Apache-2.0 OR MIT` | crate source file | `licenses/62c7a1e35f56406896d7aa7ca52d0cc0d272ac022b5d2796e7d6905db8a3636a.txt` | `LICENSE-APACHE` |
 | `normalize-path` | `0.2.3` | `Apache-2.0 OR MIT` | crate source file | `licenses/23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3.txt` | `LICENSE-MIT` |
 | `notify` | `8.2.2` | `CC0-1.0` | crate source file | `licenses/e0456cbab4f7b5e7203e678faff37eadbdfef02e822db3b7a52a1dd9d3dc514a.txt` | `LICENSE-CC0` |
@@ -426,9 +442,13 @@ Still unresolved: the placeholder line was left as published for these packages,
 | `peg-macros` | `0.8.6` | `MIT` | crate source file | `licenses/c5a7eb83ebc1223b53b073480fbbb2af9d7d4f3a23853ae5812b04f3f7d99e3e.txt` | `LICENSE` |
 | `peg-runtime` | `0.8.6` | `MIT` | crate source file | `licenses/c5a7eb83ebc1223b53b073480fbbb2af9d7d4f3a23853ae5812b04f3f7d99e3e.txt` | `LICENSE` |
 | `phf` | `0.11.3` | `MIT` | crate source file | `licenses/0ab4d106b6faac07fb6a051815fd1b4d862d730895e2d7d7358c2f13565e7a38.txt` | `LICENSE` |
+| `phf` | `0.14.0` | `MIT` | crate source file | `licenses/0ab4d106b6faac07fb6a051815fd1b4d862d730895e2d7d7358c2f13565e7a38.txt` | `LICENSE` |
 | `phf_codegen` | `0.11.3` | `MIT` | crate source file | `licenses/0ab4d106b6faac07fb6a051815fd1b4d862d730895e2d7d7358c2f13565e7a38.txt` | `LICENSE` |
+| `phf_codegen` | `0.14.0` | `MIT` | crate source file | `licenses/0ab4d106b6faac07fb6a051815fd1b4d862d730895e2d7d7358c2f13565e7a38.txt` | `LICENSE` |
 | `phf_generator` | `0.11.3` | `MIT` | crate source file | `licenses/0ab4d106b6faac07fb6a051815fd1b4d862d730895e2d7d7358c2f13565e7a38.txt` | `LICENSE` |
+| `phf_generator` | `0.14.0` | `MIT` | crate source file | `licenses/0ab4d106b6faac07fb6a051815fd1b4d862d730895e2d7d7358c2f13565e7a38.txt` | `LICENSE` |
 | `phf_shared` | `0.11.3` | `MIT` | crate source file | `licenses/0ab4d106b6faac07fb6a051815fd1b4d862d730895e2d7d7358c2f13565e7a38.txt` | `LICENSE` |
+| `phf_shared` | `0.14.0` | `MIT` | crate source file | `licenses/0ab4d106b6faac07fb6a051815fd1b4d862d730895e2d7d7358c2f13565e7a38.txt` | `LICENSE` |
 | `pin-project-lite` | `0.2.19` | `Apache-2.0 OR MIT` | crate source file | `licenses/0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594.txt` | `LICENSE-APACHE` |
 | `pin-project-lite` | `0.2.19` | `Apache-2.0 OR MIT` | crate source file | `licenses/23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3.txt` | `LICENSE-MIT` |
 | `pkg-config` | `0.3.34` | `MIT OR Apache-2.0` | crate source file | `licenses/a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2.txt` | `LICENSE-APACHE` |
@@ -441,6 +461,10 @@ Still unresolved: the placeholder line was left as published for these packages,
 | `potential_utf` | `0.1.6` | `Unicode-3.0` | crate source file | `licenses/f367c1b8e1aa262435251e442901da4607b4650e0e63a026f5044473ecfb90f2.txt` | `LICENSE` |
 | `ppv-lite86` | `0.2.21` | `MIT OR Apache-2.0` | crate source file | `licenses/0218327e7a480793ffdd4eb792379a9709e5c135c7ba267f709d6f6d4d70af0a.txt` | `LICENSE-APACHE` |
 | `ppv-lite86` | `0.2.21` | `MIT OR Apache-2.0` | crate source file | `licenses/4cada0bd02ea3692eee6f16400d86c6508bbd3bafb2b65fed0419f36d4f83e8f.txt` | `LICENSE-MIT` |
+| `predicates` | `3.1.4` | `MIT OR Apache-2.0` | crate source file | `licenses/c6596eb7be8581c18be736c846fb9173b69eccf6ef94c5135893ec56bd92ba08.txt` | `LICENSE-APACHE` |
+| `predicates` | `3.1.4` | `MIT OR Apache-2.0` | crate source file | `licenses/6efb0476a1cc085077ed49357026d8c173bf33017278ef440f222fb9cbcb66e6.txt` | `LICENSE-MIT` |
+| `predicates-core` | `1.0.10` | `MIT OR Apache-2.0` | crate source file | `licenses/c6596eb7be8581c18be736c846fb9173b69eccf6ef94c5135893ec56bd92ba08.txt` | `LICENSE-APACHE` |
+| `predicates-core` | `1.0.10` | `MIT OR Apache-2.0` | crate source file | `licenses/6efb0476a1cc085077ed49357026d8c173bf33017278ef440f222fb9cbcb66e6.txt` | `LICENSE-MIT` |
 | `prettyplease` | `0.3.0` | `MIT OR Apache-2.0` | crate source file | `licenses/62c7a1e35f56406896d7aa7ca52d0cc0d272ac022b5d2796e7d6905db8a3636a.txt` | `LICENSE-APACHE` |
 | `prettyplease` | `0.3.0` | `MIT OR Apache-2.0` | crate source file | `licenses/23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3.txt` | `LICENSE-MIT` |
 | `proc-macro2` | `1.0.107` | `MIT OR Apache-2.0` | crate source file | `licenses/62c7a1e35f56406896d7aa7ca52d0cc0d272ac022b5d2796e7d6905db8a3636a.txt` | `LICENSE-APACHE` |
@@ -481,6 +505,8 @@ Still unresolved: the placeholder line was left as published for these packages,
 | `regex-syntax` | `0.8.12` | `MIT OR Apache-2.0` | crate source file | `licenses/6485b8ed310d3f0340bf1ad1f47645069ce4069dcc6bb46c7d5c6faf41de1fdb.txt` | `LICENSE-MIT` |
 | `regex-syntax` | `0.8.12` | `MIT OR Apache-2.0` | crate source file | `licenses/74db5baf44a41b1000312c673544b3374e4198af5605c7f9080a402cec42cfa3.txt` | `src/unicode_tables/LICENSE-UNICODE` |
 | `rlimit` | `0.11.0` | `MIT` | crate source file | `licenses/c7dc98fff98de123271401eb544857a6910f06b00ef77a4024319189911e0e96.txt` | `LICENSE` |
+| `roff` | `1.1.1` | `MIT OR Apache-2.0` | crate source file | `licenses/c6596eb7be8581c18be736c846fb9173b69eccf6ef94c5135893ec56bd92ba08.txt` | `LICENSE-APACHE` |
+| `roff` | `1.1.1` | `MIT OR Apache-2.0` | crate source file | `licenses/6efb0476a1cc085077ed49357026d8c173bf33017278ef440f222fb9cbcb66e6.txt` | `LICENSE-MIT` |
 | `rpds` | `1.2.1` | `MIT` | crate source file | `licenses/e326b5fef9084c437878cc2184ba6dfa15503f46e5359dd67246f51761ea709f.txt` | `LICENSE.md` |
 | `rust-ini` | `0.21.3` | `MIT` | crate source file | `licenses/ccf6244964385d34fef3799aa7792e9f8d35517de026f39a4f43f0e89b2079eb.txt` | `LICENSE` |
 | `rustc_version` | `0.4.1` | `MIT OR Apache-2.0` | crate source file | `licenses/a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2.txt` | `LICENSE-APACHE` |
@@ -498,6 +524,7 @@ Still unresolved: the placeholder line was left as published for these packages,
 | `same-file` | `1.0.6` | `Unlicense/MIT` | crate source file | `licenses/cb3c929a05e6cbc9de9ab06a4c57eeb60ca8c724bef6c138c87d3a577e27aa14.txt` | `LICENSE-MIT` |
 | `scopeguard` | `1.2.0` | `MIT OR Apache-2.0` | crate source file | `licenses/a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2.txt` | `LICENSE-APACHE` |
 | `scopeguard` | `1.2.0` | `MIT OR Apache-2.0` | crate source file | `licenses/fb77f0a9c53e473abe5103c8632ef9f0f2874d4fb3f17cb2d8c661aab9cee9d7.txt` | `LICENSE-MIT` |
+| `sed` | `0.3.0` | `MIT` | crate source file | `licenses/3676ea0deb03da4927350e1cf89b2f728a6d44e402ade1a9ccc0dc6f7201a8df.txt` | `LICENSE` |
 | `self_cell` | `1.3.0` | `Apache-2.0 OR GPL-2.0-only` | crate source file | `licenses/c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4.txt` | `LICENSE-APACHE` |
 | `self_cell` | `1.3.0` | `Apache-2.0 OR GPL-2.0-only` | crate source file | `licenses/f9c375a1be4a41f7b70301dd83c91cb89e41567478859b77eef375a52d782505.txt` | `LICENSE-GPLv2` |
 | `semver` | `1.0.28` | `MIT OR Apache-2.0` | crate source file | `licenses/62c7a1e35f56406896d7aa7ca52d0cc0d272ac022b5d2796e7d6905db8a3636a.txt` | `LICENSE-APACHE` |
@@ -538,6 +565,7 @@ Still unresolved: the placeholder line was left as published for these packages,
 | `sm3` | `0.5.0` | `MIT OR Apache-2.0` | crate source file | `licenses/57a4d75c1d095bb94754a478f3cd15e60ac66a5c5627d844be01a918eea5fe88.txt` | `LICENSE-MIT` |
 | `smallvec` | `1.16.6` | `MIT OR Apache-2.0` | crate source file | `licenses/a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2.txt` | `LICENSE-APACHE` |
 | `smallvec` | `1.16.6` | `MIT OR Apache-2.0` | crate source file | `licenses/0b28172679e0009b655da42797c03fd163a3379d5cfa67ba1f1655e974a2a1a9.txt` | `LICENSE-MIT` |
+| `smawk` | `0.3.3` | `MIT` | crate source file | `licenses/0173035e025d60b1d19197840a93a887f6da8b075c01dd10601fcb6414a0043b.txt` | `LICENSE` |
 | `socket2` | `0.6.7` | `MIT OR Apache-2.0` | crate source file | `licenses/a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2.txt` | `LICENSE-APACHE` |
 | `socket2` | `0.6.7` | `MIT OR Apache-2.0` | crate source file | `licenses/378f5840b258e2779c39418f3f2d7b2ba96f1c7917dd6be0713f88305dbda397.txt` | `LICENSE-MIT` |
 | `spin` | `0.10.1` | `MIT` | crate source file | `licenses/6ac8711fb340c62ce0a4ecd463342d3fa0e8e70de697c863a2e1c0c53006003c.txt` | `LICENSE` |
@@ -560,6 +588,7 @@ Still unresolved: the placeholder line was left as published for these packages,
 | `terminal_size` | `0.4.4` | `MIT OR Apache-2.0` | crate source file | `licenses/c6596eb7be8581c18be736c846fb9173b69eccf6ef94c5135893ec56bd92ba08.txt` | `LICENSE-APACHE` |
 | `terminal_size` | `0.4.4` | `MIT OR Apache-2.0` | crate source file | `licenses/bc8dcbbd559a61b8a8c0c89d5c3e15d0dc47c6fae94e78ac428d6a7b7da3c4f9.txt` | `LICENSE-MIT` |
 | `terminfo` | `0.9.0` | `WTFPL` | crate source file | `licenses/cb48c148fb5c4903aac7905101492a3fb5acc252b98f0cceb8137dfcfa2f5956.txt` | `LICENSE` |
+| `textwrap` | `0.16.4` | `MIT` | crate source file | `licenses/ce93600c49fbb3e14df32efe752264644f6a2f8e08a735ba981725799e5309ef.txt` | `LICENSE` |
 | `thiserror` | `1.0.69` | `MIT OR Apache-2.0` | crate source file | `licenses/62c7a1e35f56406896d7aa7ca52d0cc0d272ac022b5d2796e7d6905db8a3636a.txt` | `LICENSE-APACHE` |
 | `thiserror` | `1.0.69` | `MIT OR Apache-2.0` | crate source file | `licenses/23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3.txt` | `LICENSE-MIT` |
 | `thiserror` | `2.0.21` | `MIT OR Apache-2.0` | crate source file | `licenses/62c7a1e35f56406896d7aa7ca52d0cc0d272ac022b5d2796e7d6905db8a3636a.txt` | `LICENSE-APACHE` |
@@ -653,6 +682,7 @@ Still unresolved: the placeholder line was left as published for these packages,
 | `uu_false` | `0.12.0` | `MIT` | crate source file | `licenses/29953405eaa3dcc41c37d1621d55b6a47eee93e05613e439e73295029740b10c.txt` | `LICENSE` |
 | `uu_fmt` | `0.12.0` | `MIT` | crate source file | `licenses/29953405eaa3dcc41c37d1621d55b6a47eee93e05613e439e73295029740b10c.txt` | `LICENSE` |
 | `uu_fold` | `0.12.0` | `MIT` | crate source file | `licenses/29953405eaa3dcc41c37d1621d55b6a47eee93e05613e439e73295029740b10c.txt` | `LICENSE` |
+| `uu_grep` | `0.2.0` | `MIT` | crate source file | `licenses/29953405eaa3dcc41c37d1621d55b6a47eee93e05613e439e73295029740b10c.txt` | `LICENSE` |
 | `uu_head` | `0.12.0` | `MIT` | crate source file | `licenses/29953405eaa3dcc41c37d1621d55b6a47eee93e05613e439e73295029740b10c.txt` | `LICENSE` |
 | `uu_hostname` | `0.12.0` | `MIT` | crate source file | `licenses/29953405eaa3dcc41c37d1621d55b6a47eee93e05613e439e73295029740b10c.txt` | `LICENSE` |
 | `uu_join` | `0.12.0` | `MIT` | crate source file | `licenses/29953405eaa3dcc41c37d1621d55b6a47eee93e05613e439e73295029740b10c.txt` | `LICENSE` |
@@ -709,7 +739,9 @@ Still unresolved: the placeholder line was left as published for these packages,
 | `uu_wc` | `0.12.0` | `MIT` | crate source file | `licenses/8ec6fb66af71790cee082a59d1d69e766e13fd3491e077678cc860df7f23522f.txt` | `src/utf8/LICENSE` |
 | `uu_whoami` | `0.12.0` | `MIT` | crate source file | `licenses/29953405eaa3dcc41c37d1621d55b6a47eee93e05613e439e73295029740b10c.txt` | `LICENSE` |
 | `uu_yes` | `0.12.0` | `MIT` | crate source file | `licenses/29953405eaa3dcc41c37d1621d55b6a47eee93e05613e439e73295029740b10c.txt` | `LICENSE` |
+| `uucore` | `0.10.0` | `MIT` | crate source file | `licenses/29953405eaa3dcc41c37d1621d55b6a47eee93e05613e439e73295029740b10c.txt` | `LICENSE` |
 | `uucore` | `0.12.0` | `MIT` | crate source file | `licenses/29953405eaa3dcc41c37d1621d55b6a47eee93e05613e439e73295029740b10c.txt` | `LICENSE` |
+| `uucore_procs` | `0.10.0` | `MIT` | crate source file | `licenses/29953405eaa3dcc41c37d1621d55b6a47eee93e05613e439e73295029740b10c.txt` | `LICENSE` |
 | `uucore_procs` | `0.12.0` | `MIT` | crate source file | `licenses/29953405eaa3dcc41c37d1621d55b6a47eee93e05613e439e73295029740b10c.txt` | `LICENSE` |
 | `uuid` | `1.29.3` | `Apache-2.0 OR MIT` | crate source file | `licenses/a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2.txt` | `LICENSE-APACHE` |
 | `uuid` | `1.29.3` | `Apache-2.0 OR MIT` | crate source file | `licenses/436bc5a105d8e57dcd8778730f3754f7bf39c14d2f530e4cde4bd2d17a83ec3d.txt` | `LICENSE-MIT` |
@@ -745,6 +777,7 @@ Still unresolved: the placeholder line was left as published for these packages,
 | `web-sys` | `0.3.107` | `MIT OR Apache-2.0` | crate source file | `licenses/378f5840b258e2779c39418f3f2d7b2ba96f1c7917dd6be0713f88305dbda397.txt` | `LICENSE-MIT` |
 | `web-time` | `1.1.0` | `MIT OR Apache-2.0` | crate source file | `licenses/54a744942eb3fa63a74d8d359989ed6962c04f3f10ff20cfa08ff8aa7efbe4e6.txt` | `LICENSE-APACHE` |
 | `web-time` | `1.1.0` | `MIT OR Apache-2.0` | crate source file | `licenses/f428305bbf2e70fbd807af0f3c7ac1b7acfb95311640f451e9d2e48db6d7e96b.txt` | `LICENSE-MIT` |
+| `which` | `8.0.7` | `MIT` | crate source file | `licenses/0041560f5d419c30e1594567f3b7ac2bc078ff6a68f437e0348ba85d9cf99112.txt` | `LICENSE.txt` |
 | `whoami` | `2.1.3` | `Apache-2.0 OR BSL-1.0 OR MIT` | crate source file | `licenses/62c7a1e35f56406896d7aa7ca52d0cc0d272ac022b5d2796e7d6905db8a3636a.txt` | `LICENSE_APACHE` |
 | `whoami` | `2.1.3` | `Apache-2.0 OR BSL-1.0 OR MIT` | crate source file | `licenses/c9bff75738922193e67fa726fa225535870d2aa1059f91452c411736284ad566.txt` | `LICENSE_BOOST` |
 | `whoami` | `2.1.3` | `Apache-2.0 OR BSL-1.0 OR MIT` | crate source file | `licenses/508a77d2e7b51d98adeed32648ad124b7b30241a8e70b2e72c99f92d8e5874d1.txt` | `LICENSE_MIT` |
