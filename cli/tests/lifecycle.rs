@@ -92,6 +92,9 @@ struct World {
     fail_rtk_checksum: Cell<bool>,
     rtk_telemetry: Cell<bool>,
     rtk_codex_hook: Cell<bool>,
+    /// Makes the simulated RTK write its Codex hook as RTK 1.3.0 does: a plain `rtk hook codex`
+    /// entry, even when Oxide's entry is already present.
+    rtk_plain_codex_hook: Cell<bool>,
     interactive: Cell<bool>,
 }
 
@@ -126,6 +129,7 @@ impl World {
             fail_rtk_checksum: Cell::new(false),
             rtk_telemetry: Cell::new(false),
             rtk_codex_hook: Cell::new(false),
+            rtk_plain_codex_hook: Cell::new(false),
             interactive: Cell::new(true),
         }
     }
@@ -174,7 +178,10 @@ impl World {
             ["init", "-g", "--codex", "--no-trust-filters"] => {
                 fs::create_dir_all(home.join(".codex")).map_err(failed)?;
                 fs::write(home.join(".codex").join("RTK.md"), "rtk codex guide").map_err(failed)?;
-                if self.rtk_codex_hook.get() {
+                if self.rtk_plain_codex_hook.get() {
+                    add_plain_rtk_codex_hook(&home.join(".codex").join("hooks.json"))
+                        .map_err(failed)?;
+                } else if self.rtk_codex_hook.get() {
                     add_rtk_codex_hook(&home.join(".codex").join("hooks.json")).map_err(failed)?;
                 }
             }
@@ -1073,6 +1080,31 @@ fn add_rtk_codex_hook(hooks: &Path) -> io::Result<()> {
     fs::write(hooks, serde_json::to_string_pretty(&doc)?)
 }
 
+/// Adds the Codex hook entry as the pinned RTK 1.3.0 writes it: `rtk hook codex` with no
+/// commandWindows, even when another RTK entry exists.
+fn add_plain_rtk_codex_hook(hooks: &Path) -> io::Result<()> {
+    let mut doc: serde_json::Value = match fs::read_to_string(hooks) {
+        Ok(text) => serde_json::from_str(&text)?,
+        Err(_) => serde_json::json!({}),
+    };
+    let groups = doc
+        .as_object_mut()
+        .ok_or_else(|| io::Error::other("hooks.json is not an object"))?
+        .entry("hooks")
+        .or_insert_with(|| serde_json::json!({}))
+        .as_object_mut()
+        .ok_or_else(|| io::Error::other("hooks is not an object"))?
+        .entry("PreToolUse")
+        .or_insert_with(|| serde_json::json!([]))
+        .as_array_mut()
+        .ok_or_else(|| io::Error::other("PreToolUse is not an array"))?;
+    groups.push(serde_json::json!({
+        "matcher": "Bash",
+        "hooks": [{ "type": "command", "command": "rtk hook codex" }]
+    }));
+    fs::write(hooks, serde_json::to_string_pretty(&doc)?)
+}
+
 fn add_rtk_claude_hook(settings: &Path) -> io::Result<()> {
     let mut doc: serde_json::Value = match fs::read_to_string(settings) {
         Ok(text) => serde_json::from_str(&text).map_err(io::Error::other)?,
@@ -1566,6 +1598,45 @@ fn codex_rtk_hook_runs_under_the_powershell_session_shell_without_codex_home() -
         fs::read_to_string(rig.codex_hooks())?.contains("C:/tools/user.exe"),
         "the user hook was lost",
     )
+}
+
+#[test]
+fn codex_install_leaves_exactly_one_rtk_entry_when_rtk_adds_a_plain_one() -> TestResult {
+    let rig = Rig::new()?;
+    rig.world.rtk_plain_codex_hook.set(true);
+    fs::create_dir_all(rig.codex_hooks().parent().ok_or("no parent")?)?;
+    let oxide_entry = serde_json::json!({
+        "matcher": "Bash",
+        "hooks": [{
+            "type": "command",
+            "command": "\"${OXIDE_RTK_PATH:-rtk}\" hook codex",
+            "commandWindows": "& $(if($env:OXIDE_RTK_PATH){$env:OXIDE_RTK_PATH}else{'rtk'}) hook codex"
+        }]
+    });
+    let original = serde_json::json!({
+        "hooks": {
+            "PreToolUse": [user_hook_group(), oxide_entry],
+            "SessionStart": [herdr_codex_session_group()]
+        }
+    });
+    fs::write(rig.codex_hooks(), serde_json::to_string_pretty(&original)?)?;
+
+    ensure_no_failure(&rig.install(&Options::default()))?;
+    ensure_no_failure(&rig.install(&Options::default()))?;
+
+    let text = fs::read_to_string(rig.codex_hooks())?;
+    ensure(
+        !text.contains("\"rtk hook codex\"")
+            && text.matches("\"command\": \"\\\"${OXIDE_RTK_PATH").count() == 1,
+        format!("expected exactly one RTK entry: {text}"),
+    )?;
+    let hooks = windows_commands(&rig.codex_hooks())?;
+    ensure(hooks.len() == 1, "expected one RTK commandWindows")?;
+    ensure(
+        hooks[0].0 == "\"${OXIDE_RTK_PATH:-rtk}\" hook codex",
+        "the Oxide-form entry must be the one kept",
+    )?;
+    ensure(text.contains("C:/tools/user.exe"), "the user hook was lost")
 }
 
 #[cfg(windows)]

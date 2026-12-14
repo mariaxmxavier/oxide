@@ -260,51 +260,90 @@ fn is_rtk_codex_command(command: &str) -> bool {
     rtk && trimmed.trim_end().ends_with("hook codex")
 }
 
-/// Sets `commandWindows` on every RTK Codex hook that does not already carry the PowerShell
-/// form. Returns `None` when nothing changes.
+/// `command` of Oxide's RTK Codex hook: resolves RTK from `OXIDE_RTK_PATH` or `PATH`.
+const RTK_COMMAND: &str = "\"${OXIDE_RTK_PATH:-rtk}\" hook codex";
+
+/// Leaves exactly one RTK Codex hook, in Oxide's form, with the PowerShell `commandWindows`.
+///
+/// `rtk init -g --codex` writes a plain `rtk hook codex` entry and does not recognise Oxide's
+/// `${OXIDE_RTK_PATH:-rtk}` entry, so a repeated install leaves two. The Oxide-form entry is
+/// kept (else the first one), the others are removed, and groups they empty are dropped. Returns
+/// `None` when nothing changes.
 ///
 /// # Errors
 /// Returns a message when the document is not JSON.
 pub fn windows_rtk_hook(content: &str) -> Result<Option<String>, String> {
     let mut doc: Value = serde_json::from_str(content)
         .map_err(|error| format!("hooks.json is not valid JSON: {error}"))?;
-    let mut changed = false;
-    let events = doc
-        .get_mut("hooks")
-        .and_then(Value::as_object_mut)
-        .into_iter()
-        .flat_map(|events| events.values_mut());
-    for group in events.flat_map(|groups| groups.as_array_mut().into_iter().flatten()) {
-        let entries = group
-            .get_mut("hooks")
-            .and_then(Value::as_array_mut)
+    let before = doc.clone();
+    let Some(events) = doc.get_mut("hooks").and_then(Value::as_object_mut) else {
+        return Ok(None);
+    };
+    let is_rtk = |entry: &Value| {
+        entry
+            .get("command")
+            .and_then(Value::as_str)
+            .is_some_and(is_rtk_codex_command)
+    };
+    let oxide_form =
+        |entry: &Value| entry.get("command").and_then(Value::as_str) == Some(RTK_COMMAND);
+    let mut forms = Vec::new();
+    for group in events
+        .values()
+        .flat_map(|groups| groups.as_array().into_iter().flatten())
+    {
+        for entry in group
+            .get("hooks")
+            .and_then(Value::as_array)
             .into_iter()
-            .flatten();
-        for entry in entries {
-            let is_rtk = entry
-                .get("command")
-                .and_then(Value::as_str)
-                .is_some_and(is_rtk_codex_command);
-            if is_rtk
-                && entry.get("commandWindows").and_then(Value::as_str) != Some(RTK_COMMAND_WINDOWS)
-                && let Some(object) = entry.as_object_mut()
-            {
-                object.insert(
-                    "commandWindows".to_owned(),
-                    Value::from(RTK_COMMAND_WINDOWS),
-                );
-                changed = true;
+            .flatten()
+        {
+            if is_rtk(entry) {
+                forms.push(oxide_form(entry));
             }
         }
     }
-    if !changed {
+    let keep = forms.iter().position(|oxide| *oxide).unwrap_or(0);
+    let mut seen = 0;
+    for groups in events.values_mut() {
+        let Some(groups) = groups.as_array_mut() else {
+            continue;
+        };
+        for group in groups.iter_mut() {
+            let Some(entries) = group.get_mut("hooks").and_then(Value::as_array_mut) else {
+                continue;
+            };
+            let had_rtk = entries.iter().any(&is_rtk);
+            entries.retain_mut(|entry| {
+                if !is_rtk(entry) {
+                    return true;
+                }
+                seen += 1;
+                if seen - 1 != keep {
+                    return false;
+                }
+                if let Some(object) = entry.as_object_mut() {
+                    object.insert("command".to_owned(), Value::from(RTK_COMMAND));
+                    object.insert(
+                        "commandWindows".to_owned(),
+                        Value::from(RTK_COMMAND_WINDOWS),
+                    );
+                }
+                true
+            });
+            if had_rtk && entries.is_empty() {
+                *group = Value::Null;
+            }
+        }
+        groups.retain(|group| !group.is_null());
+    }
+    if doc == before {
         return Ok(None);
     }
     let mut rendered = serde_json::to_string_pretty(&doc).map_err(text)?;
     rendered.push('\n');
     Ok(Some(rendered))
 }
-
 /// Removes RTK's own Claude `PreToolUse` hook from `<home>/.claude/settings.json`. Returns
 /// whether the file was changed. Missing files and unrelated hooks are left alone.
 fn remove_claude_hook(cx: &Context<'_>) -> Result<bool, String> {
