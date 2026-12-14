@@ -4,7 +4,8 @@
 //! one naming a file that does not exist is drift (exit 1, with the reason on stderr).
 //!
 //! Checks: an Oxide shell exists (the stable `oxide/bash.exe`, else the active release's), and
-//! the user `CLAUDE_CODE_GIT_BASH_PATH` names it; `--fix` sets it to that path. The report mirrors the Codex doctor's shape (`ok`, `status`, `claude_shell`, `checks`,
+//! the user `CLAUDE_CODE_GIT_BASH_PATH` names it; `--fix` sets it to that path. The report mirrors
+//! the Codex doctor's shape (`ok`, `status`, `claude_shell`, `checks`,
 //! `line`).
 
 use std::path::{Path, PathBuf};
