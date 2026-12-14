@@ -1,9 +1,10 @@
 //! `oxide-shell doctor claude`: checks, and with `--fix` repairs, that Claude Code runs the
-//! active Oxide shell. Claude Code reads `CLAUDE_CODE_GIT_BASH_PATH`; when that names a missing
-//! or removed release, Claude Code silently auto-detects a different bash instead.
+//! Oxide shell. Claude Code reads `CLAUDE_CODE_GIT_BASH_PATH`; when that is unset or names a missing
+//! file, Claude Code silently auto-detects a different shell instead, so an unset variable or
+//! one naming a file that does not exist is drift (exit 1, with the reason on stderr).
 //!
-//! Checks: the active release has `bash.exe`, and the user `CLAUDE_CODE_GIT_BASH_PATH` names
-//! it. The report mirrors the Codex doctor's shape (`ok`, `status`, `claude_shell`, `checks`,
+//! Checks: an Oxide shell exists (the stable `oxide/bash.exe`, else the active release's), and
+//! the user `CLAUDE_CODE_GIT_BASH_PATH` names it; `--fix` sets it to that path. The report mirrors the Codex doctor's shape (`ok`, `status`, `claude_shell`, `checks`,
 //! `line`).
 
 use std::path::{Path, PathBuf};
@@ -86,12 +87,13 @@ pub fn run(oxide_home: &Path, fix: bool, store: &dyn VariableStore) -> Report {
         None
     };
     let fix = fix && lock.is_some();
-    let bash = active_bash(oxide_home);
+    let bash = target_shell(oxide_home);
     checks.push(match &bash {
         Some(path) => ok("active-shell", path.display().to_string()),
         None => drift(
             "active-shell",
-            "no active Oxide release with bash.exe in install.json".into(),
+            "no Oxide shell: neither the stable oxide\\bash.exe nor an active release with bash.exe in install.json exists"
+                .into(),
         ),
     });
     checks.push(check_variable(bash.as_deref(), store, fix));
@@ -99,30 +101,45 @@ pub fn run(oxide_home: &Path, fix: bool, store: &dyn VariableStore) -> Report {
     Report { bash, checks }
 }
 
-fn check_variable(bash: Option<&Path>, store: &dyn VariableStore, fix: bool) -> Check {
-    // Without an active Oxide shell there is nothing to point at, so the variable is left alone.
-    let Some(bash) = bash else {
-        return drift(ID, format!("skipped: no active Oxide shell for {VARIABLE}"));
-    };
+/// The shell Claude Code must run: the stable `<oxide_home>/oxide/bash.exe` that survives
+/// reinstalls, else the active release's `bash.exe`.
+fn target_shell(oxide_home: &Path) -> Option<PathBuf> {
+    let stable = oxide_home.join("oxide").join("bash.exe");
+    if stable.is_file() {
+        Some(stable)
+    } else {
+        active_bash(oxide_home)
+    }
+}
+
+fn check_variable(shell: Option<&Path>, store: &dyn VariableStore, fix: bool) -> Check {
     let Some(value) = store.read() else {
         return drift(ID, format!("cannot read the user {VARIABLE}"));
     };
     let value = value.trim();
     let problem = if value.is_empty() {
         format!("{VARIABLE} is not set; Claude Code would auto-detect a different shell")
-    } else if same_path(Path::new(value), bash) {
-        return ok(ID, bash.display().to_string());
-    } else {
+    } else if shell.is_some_and(|shell| same_path(Path::new(value), shell)) {
+        return ok(ID, value.to_owned());
+    } else if !Path::new(value).is_file() {
+        format!("{VARIABLE} names {value}, which does not exist")
+    } else if let Some(shell) = shell {
         format!(
-            "{VARIABLE} is {value}, not the active Oxide shell {}",
-            bash.display()
+            "{VARIABLE} is {value}, not the Oxide shell {}",
+            shell.display()
         )
+    } else {
+        format!("{VARIABLE} is {value}, which is not an Oxide shell")
+    };
+    // Without an Oxide shell there is nothing to point at, so the variable is left alone.
+    let Some(shell) = shell else {
+        return drift(ID, format!("{problem}; no Oxide shell to point it at"));
     };
     if !fix {
         return drift(ID, problem);
     }
-    if store.write(&bash.display().to_string()) {
-        fixed(ID, format!("set {VARIABLE} to {}", bash.display()))
+    if store.write(&shell.display().to_string()) {
+        fixed(ID, format!("set {VARIABLE} to {}", shell.display()))
     } else {
         drift(ID, format!("{problem}; write failed"))
     }

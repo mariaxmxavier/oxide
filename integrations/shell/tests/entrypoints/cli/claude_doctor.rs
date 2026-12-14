@@ -164,3 +164,66 @@ fn unknown_flags_are_usage_errors() {
         "a usage error must not write the variable"
     );
 }
+
+/// Adds the stable launcher `~/.oxide/oxide/bash.exe` that agents are configured with.
+fn install_stable_shell(sandbox: &Sandbox) -> std::path::PathBuf {
+    let dir = sandbox.path("home").join(".oxide").join("oxide");
+    fs::create_dir_all(&dir).unwrap_or_else(|error| unreachable!("{error}"));
+    let bash = dir.join("bash.exe");
+    fs::write(&bash, b"").unwrap_or_else(|error| unreachable!("{error}"));
+    bash
+}
+
+#[test]
+fn fix_points_claude_at_the_stable_oxide_shell_not_the_versioned_release() {
+    let sandbox = Sandbox::new("claude-doctor-stable");
+    let release = install_active_release(&sandbox);
+    let stable = install_stable_shell(&sandbox);
+    let env_file = sandbox.path("user-env.txt");
+    fs::write(&env_file, text(&release)).unwrap_or_else(|error| unreachable!("{error}"));
+
+    let drift = doctor_claude(&sandbox, &env_file, &[]);
+    assert_eq!(drift.code, Some(1), "{}", drift.json);
+
+    let fixed = doctor_claude(&sandbox, &env_file, &["--fix"]);
+    assert_eq!(fixed.code, Some(0), "{}", fixed.json);
+    assert_eq!(user_value(&env_file), text(&stable));
+    assert_eq!(fixed.json["claude_shell"], text(&stable));
+}
+
+#[test]
+fn a_variable_naming_a_file_that_does_not_exist_fails_loudly() {
+    let sandbox = Sandbox::new("claude-doctor-nonexistent");
+    let stable = install_stable_shell(&sandbox);
+    let env_file = sandbox.path("user-env.txt");
+    let gone = sandbox.path("home").join("gone").join("bash.exe");
+    fs::write(&env_file, text(&gone)).unwrap_or_else(|error| unreachable!("{error}"));
+
+    let run = doctor_claude(&sandbox, &env_file, &[]);
+    assert_eq!(run.code, Some(1), "{}", run.json);
+    let detail = check(&run, "claude-git-bash-path")["detail"].to_string();
+    assert!(detail.contains("does not exist"), "{detail}");
+    assert!(run.stderr.contains("drift"), "{}", run.stderr);
+    assert_eq!(user_value(&env_file), text(&gone), "no-fix must not write");
+
+    let fixed = doctor_claude(&sandbox, &env_file, &["--fix"]);
+    assert_eq!(fixed.code, Some(0), "{}", fixed.json);
+    assert_eq!(user_value(&env_file), text(&stable));
+}
+
+#[test]
+fn a_missing_variable_with_no_oxide_shell_installed_still_fails() {
+    let sandbox = Sandbox::new("claude-doctor-nothing");
+    let env_file = sandbox.path("user-env.txt");
+
+    let run = doctor_claude(&sandbox, &env_file, &["--fix"]);
+    assert_eq!(run.code, Some(1), "{}", run.json);
+    assert!(
+        check(&run, "claude-git-bash-path")["detail"]
+            .to_string()
+            .contains("not set"),
+        "{}",
+        run.json
+    );
+    assert_eq!(user_value(&env_file), "", "nothing to point at");
+}
