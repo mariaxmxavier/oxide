@@ -225,7 +225,7 @@ fn a_rewrite_whose_tool_dir_is_off_path_gets_a_path_export() {
     .unwrap_or_default();
     assert_eq!(
         command_of(&response),
-        format!(r#"export PATH="{RTK_DIR};$PATH"; rtk git status"#)
+        format!(r#"export PATH="/c/Users/dudax/AppData/Local/Oxide/rtk/1.3.0:$PATH"; rtk git status"#)
     );
     assert_eq!(
         parse(&response)["systemMessage"],
@@ -258,7 +258,7 @@ fn a_subagent_gets_the_agent_export_before_the_path_export() {
     .unwrap_or_default();
     assert_eq!(
         command_of(&response),
-        format!(r#"export OXIDE_AGENT_PATH='sub'; export PATH="{RTK_DIR};$PATH"; rtk git status"#)
+        format!(r#"export OXIDE_AGENT_PATH='sub'; export PATH="/c/Users/dudax/AppData/Local/Oxide/rtk/1.3.0:$PATH"; rtk git status"#)
     );
 }
 

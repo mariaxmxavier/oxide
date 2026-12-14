@@ -141,9 +141,13 @@ impl crate::sys::fs::PathExt for Path {
 
 /// Splits a platform-specific PATH-like value into individual paths.
 ///
-/// On Windows, this delegates to [`std::env::split_paths`].
-pub fn split_paths<T: AsRef<OsStr> + ?Sized>(s: &T) -> std::env::SplitPaths<'_> {
-    std::env::split_paths(s)
+/// On Windows the list is the shell's POSIX form (`/c/a:/d/b`), though a native list
+/// (`C:\a;D:\b`) and mixtures are understood; every entry is returned as a native path.
+pub fn split_paths<T: AsRef<OsStr> + ?Sized>(s: &T) -> std::vec::IntoIter<PathBuf> {
+    let native = super::env::native_path_list(&s.as_ref().to_string_lossy());
+    std::env::split_paths(&native)
+        .collect::<Vec<_>>()
+        .into_iter()
 }
 
 /// Opens a null file that will discard all I/O.

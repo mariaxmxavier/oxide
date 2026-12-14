@@ -150,3 +150,50 @@ fn the_added_commands_do_real_work_on_posix_paths() -> std::io::Result<()> {
     assert!(text.contains("beta"), "{text}");
     Ok(())
 }
+
+#[test]
+fn path_inside_the_shell_is_colon_separated_with_posix_drive_entries() -> std::io::Result<()> {
+    let output = bash("echo \"$PATH\"")?;
+    let text = stdout(&output);
+    assert!(!text.contains(';'), "{text}");
+    assert!(text.split(':').all(|entry| entry.len() > 1), "{text}");
+    let first = text.split(':').next().unwrap_or_default();
+    assert!(first.starts_with('/'), "{text}");
+    assert!(
+        text.to_ascii_lowercase().contains("/c/windows/system32"),
+        "{text}"
+    );
+    Ok(())
+}
+
+#[test]
+fn spawned_windows_programs_get_a_native_semicolon_path() -> std::io::Result<()> {
+    let output = Command::new(BASH)
+        .args(["-c", "cmd.exe /d /c \"echo %PATH%\""])
+        .env_remove("OXIDE_RTK_PATH")
+        .env_remove("OXIDE_RTK")
+        .output()?;
+    let text = String::from_utf8_lossy(&output.stdout).to_ascii_lowercase();
+    assert!(
+        text.contains(";c:\\windows\\system32;") || text.contains("c:\\windows\\system32;"),
+        "{text}"
+    );
+    assert!(!text.contains("/c/"), "{text}");
+    Ok(())
+}
+
+#[test]
+fn a_posix_path_edit_still_finds_programs() -> std::io::Result<()> {
+    let output = bash("PATH=/c/Windows/System32:/c/Windows; hash -r; command -v where.exe")?;
+    assert!(output.status.success(), "{output:?}");
+    let text = stdout(&output).to_ascii_lowercase();
+    assert!(text.contains("windows/system32/where.exe"), "{text}");
+    Ok(())
+}
+
+#[test]
+fn a_native_style_path_assignment_is_still_understood() -> std::io::Result<()> {
+    let output = bash("PATH='C:\\Windows\\System32;C:\\Windows'; hash -r; command -v where.exe")?;
+    assert!(output.status.success(), "{output:?}");
+    Ok(())
+}

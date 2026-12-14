@@ -1,6 +1,6 @@
 //! Makes a tool's directory resolvable in the shell that runs a rewritten command.
 //!
-//! A `PATH` value is `;`-separated, as Windows writes it. Entries compare without regard to
+//! A host `PATH` value is `;`-separated, as Windows writes it; inside the Oxide shell it is `:`-separated with `/c/...` entries. Entries compare without regard to
 //! case, separator direction or a trailing separator, because Windows accepts all of them for
 //! the same location.
 
@@ -25,7 +25,18 @@ pub fn on_path(dir: &Path, path_env: Option<&str>) -> bool {
         .any(|entry| normalize(entry) == wanted)
 }
 
-/// Statement that puts `dir` first on `PATH` for the Oxide bash, with a trailing space so a
+/// The POSIX spelling the Oxide shell uses for `dir`: `C:\a\b` becomes `/c/a/b`.
+fn shell_form(dir: &str) -> String {
+    let text = dir.replace('\\', "/");
+    match text.as_bytes() {
+        [letter, b':', ..] if letter.is_ascii_alphabetic() => {
+            format!("/{}{}", letter.to_ascii_lowercase() as char, &text[2..])
+        }
+        _ => text,
+    }
+}
+
+/// Statement that puts `dir` first on the colon-separated `PATH` of the Oxide shell, with a trailing space so a
 /// command can follow it. `None` when `dir` contains a character that cannot sit inside
 /// double quotes, so the caller must not rewrite.
 #[must_use]
@@ -37,7 +48,7 @@ pub fn export_prefix(dir: &Path) -> Option<String> {
     {
         return None;
     }
-    Some(format!("export PATH=\"{text};$PATH\"; "))
+    Some(format!("export PATH=\"{}:$PATH\"; ", shell_form(&text)))
 }
 
 /// Text to place before a rewritten command so that `dir` resolves. Empty when no `dir` is

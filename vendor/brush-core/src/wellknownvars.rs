@@ -412,6 +412,7 @@ pub(crate) fn init_well_known_vars(
     if !shell.env().is_set("PATH") {
         let default_path_str = std::env::join_paths(sys::fs::get_default_executable_search_paths())
             .unwrap_or_else(|_| PathBuf::from("").into());
+        let default_path_str = sys::env::shell_path_list(&default_path_str.to_string_lossy());
         shell
             .env_mut()
             .set_global("PATH", ShellVariable::new(default_path_str))?;

@@ -44,10 +44,10 @@ fn path_with_puts_the_directory_first_and_keeps_the_rest() {
 }
 
 #[test]
-fn export_prefix_uses_double_quotes_and_keeps_backslashes() {
+fn export_prefix_uses_double_quotes_and_a_posix_colon_path() {
     assert_eq!(
         export_prefix(Path::new(RTK_DIR)).as_deref(),
-        Some(r#"export PATH="C:\Users\dudax\AppData\Local\Oxide\rtk\1.3.0;$PATH"; "#)
+        Some(r#"export PATH="/c/Users/dudax/AppData/Local/Oxide/rtk/1.3.0:$PATH"; "#)
     );
 }
 

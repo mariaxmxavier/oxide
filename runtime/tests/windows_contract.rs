@@ -225,29 +225,38 @@ fn bash_command_forms_load_the_login_path_only_with_login_options() -> TestResul
     let fixture = Fixture::new()?;
     fs::write(
         fixture.0.join(".bash_profile"),
-        "export PATH=\"$OXIDE_CONTRACT_LOGIN_PATH;$PATH\"\n",
+        "export PATH=\"$OXIDE_CONTRACT_LOGIN_PATH:$PATH\"\n",
     )?;
     let sentinel = fixture.0.join("existing path");
     let login = fixture.0.join("login path");
-    let login_path = std::env::join_paths([&login, &sentinel])?;
+    // Inside the shell, PATH is colon separated with /c/... entries.
+    let posix = |path: &Path| {
+        let text = path.to_string_lossy().replace('\\', "/");
+        match text.split_once(':') {
+            Some((drive, rest)) if drive.len() == 1 => {
+                format!("/{}{rest}", drive.to_ascii_lowercase())
+            }
+            _ => text,
+        }
+    };
+    let sentinel_posix = posix(&sentinel);
+    let login_posix = posix(&login);
+    let login_path = format!("{login_posix}:{sentinel_posix}");
     let script = r#"printf '%s\n' "$PATH"; exit 23"#;
     for (options, expected) in [
-        (&["-c"][..], sentinel.as_os_str()),
-        (&["-lc"][..], login_path.as_os_str()),
-        (&["-c", "-l"][..], login_path.as_os_str()),
+        (&["-c"][..], sentinel_posix.as_str()),
+        (&["-lc"][..], login_path.as_str()),
+        (&["-c", "-l"][..], login_path.as_str()),
     ] {
         let output = fixture
             .command(BASH)
             .env("PATH", &sentinel)
-            .env("OXIDE_CONTRACT_LOGIN_PATH", &login)
+            .env("OXIDE_CONTRACT_LOGIN_PATH", &login_posix)
             .args(options)
             .arg(script)
             .output()?;
         assert_status(&output, 23);
-        assert_eq!(
-            output.stdout,
-            format!("{}\n", expected.to_string_lossy()).as_bytes()
-        );
+        assert_eq!(output.stdout, format!("{expected}\n").as_bytes());
         assert_eq!(output.stderr, b"");
     }
     Ok(())

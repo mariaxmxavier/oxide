@@ -33,6 +33,11 @@ where
     // Normalize host env vars and inject them into the map.
     for (k, v) in source {
         let normalized = normalize_env_name(&k);
+        let v = if normalized == "PATH" {
+            shell_path_list(&v)
+        } else {
+            v
+        };
         if let Some(existing) = vars.get(&normalized)
             && existing != &v
         {
@@ -64,6 +69,72 @@ where
     }
 
     vars.into_iter()
+}
+
+/// Converts a Windows PATH-style list (`C:\a;D:\b`) to the POSIX form the shell shows (`/c/a:/d/b`).
+///
+/// Entries that are not drive paths are kept as written, with backslashes made forward slashes.
+/// A list that is already POSIX style (no `;`, no drive letters) is returned unchanged.
+pub(crate) fn shell_path_list(value: &str) -> String {
+    split_entries(value)
+        .into_iter()
+        .map(|entry| posix_entry(&entry))
+        .collect::<Vec<_>>()
+        .join(":")
+}
+
+/// Converts a shell PATH-style list (`/c/a:/d/b`, or any mix with `;` and drive paths) to the
+/// Windows form (`C:\a;D:\b`) that spawned programs expect.
+pub(crate) fn native_path_list(value: &str) -> String {
+    split_entries(value)
+        .into_iter()
+        .map(|entry| native_entry(&entry))
+        .collect::<Vec<_>>()
+        .join(";")
+}
+
+/// Splits a PATH-style list on `;` and on `:`, except for the colon of a drive letter (`C:\x`, `C:/x`).
+fn split_entries(value: &str) -> Vec<String> {
+    let chars: Vec<char> = value.chars().collect();
+    let mut entries = Vec::new();
+    let mut current = String::new();
+    for (index, &c) in chars.iter().enumerate() {
+        let drive_colon = c == ':'
+            && current.len() == 1
+            && current.chars().all(|l| l.is_ascii_alphabetic())
+            && matches!(chars.get(index + 1), Some('\\' | '/'));
+        if c == ';' || (c == ':' && !drive_colon) {
+            entries.push(std::mem::take(&mut current));
+        } else {
+            current.push(c);
+        }
+    }
+    entries.push(current);
+    entries.retain(|entry| !entry.is_empty());
+    entries
+}
+
+fn posix_entry(entry: &str) -> String {
+    let bytes = entry.as_bytes();
+    if bytes.len() >= 2 && bytes[0].is_ascii_alphabetic() && bytes[1] == b':' {
+        let rest = entry[2..].replace('\\', "/");
+        let rest = rest.trim_end_matches('/');
+        let rest = if rest.starts_with('/') || rest.is_empty() {
+            rest.to_string()
+        } else {
+            format!("/{rest}")
+        };
+        format!("/{}{rest}", (bytes[0] as char).to_ascii_lowercase())
+    } else {
+        entry.replace('\\', "/")
+    }
+}
+
+fn native_entry(entry: &str) -> String {
+    match super::fs::translate_posix_path(std::path::Path::new(entry)) {
+        Some(native) => native.to_string_lossy().into_owned(),
+        None => entry.to_string(),
+    }
 }
 
 /// Normalizes the case of well-known environment variable names to their
@@ -107,6 +178,19 @@ mod tests {
                 .map(|(k, v)| ((*k).to_string(), (*v).to_string())),
         )
         .collect()
+    }
+
+    #[test]
+    fn path_lists_round_trip_between_native_and_shell_forms() {
+        let native = r"C:\Program Files\Git\bin;D:\tools;\\server\share";
+        let shell = shell_path_list(native);
+        assert_eq!(shell, "/c/Program Files/Git/bin:/d/tools://server/share");
+        assert_eq!(
+            native_path_list("/c/Program Files/Git/bin:/d/tools"),
+            r"C:\Program Files\Git\bin;D:\tools"
+        );
+        assert_eq!(native_path_list(r"C:\a;/d/b:C:/c"), r"C:\a;D:\b;C:/c");
+        assert_eq!(shell_path_list("/c/a:/d/b"), "/c/a:/d/b");
     }
 
     #[test]

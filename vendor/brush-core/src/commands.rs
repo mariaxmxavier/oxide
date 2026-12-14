@@ -285,6 +285,11 @@ fn compose_env(
         if (program.is_none() || k != "_")
             && let variables::ShellValue::String(value) = v.resolve_value(shell)
         {
+            let value = if k == "PATH" {
+                sys::env::native_path_list(&value)
+            } else {
+                value
+            };
             env.push((k.clone(), value));
         }
     }
