@@ -91,7 +91,10 @@ fn find_and_xargs_are_gnu_style_builtins_not_the_windows_find() -> std::io::Resu
         "[ \"$(type -t find)\" = builtin ] && [ \"$(type -t xargs)\" = builtin ] \
          && find /c/Windows -maxdepth 1 -name win.ini | cat",
     )?;
-    assert!(stdout(&output).to_ascii_lowercase().contains("win.ini"), "{output:?}");
+    assert!(
+        stdout(&output).to_ascii_lowercase().contains("win.ini"),
+        "{output:?}"
+    );
     Ok(())
 }
 
@@ -99,7 +102,10 @@ fn find_and_xargs_are_gnu_style_builtins_not_the_windows_find() -> std::io::Resu
 fn every_bundled_utility_the_hook_skips_is_a_builtin() -> std::io::Result<()> {
     let listed = bash("type -t ls cat head tail cp mv rm find xargs wc sort")?;
     assert_eq!(
-        stdout(&listed).lines().filter(|line| *line == "builtin").count(),
+        stdout(&listed)
+            .lines()
+            .filter(|line| *line == "builtin")
+            .count(),
         11,
         "{listed:?}"
     );

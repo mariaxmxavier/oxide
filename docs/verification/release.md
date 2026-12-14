@@ -17,7 +17,7 @@ Status: **not accepted.** Section 6 holds the evidence for the newest candidate 
 | Upstream release tag | `brush-shell-v0.5.0` | [Brush v0.5.0 release](https://github.com/reubeno/brush/releases/tag/brush-shell-v0.5.0) |
 | `Cargo.lock` SHA-256 | `a4b15498f197ed5261ed33f46aece9c1c0c62159baa5bd15fb56f2a986271f8e` | `certutil -hashfile Cargo.lock SHA256` (working tree, recorded 2026-12-12 unchanged by the release build, which uses `--locked`) |
 | Release build | `cargo +stable build --release --locked --workspace` exited 0 (2026-12-12, working tree) | Log: scratchpad `release-build.log`; outputs in `target/release/` |
-| Notice bundle SHA-256 | `b45edadd077804182689a029f4edd7b52312292880fc1aff7ae5f21244b81f47` (`docs/verification/notices/THIRD_PARTY_NOTICES.md`) | `certutil -hashfile ... SHA256`; 513 locked packages, 809 table rows, 225 license files |
+| Notice bundle SHA-256 | `571814df0a2baa999c6a14600f65166eaf6a89f9ad76a3d9fb356620ffc4a840` (`docs/verification/notices/THIRD_PARTY_NOTICES.md`) | `certutil -hashfile ... SHA256`; 524 locked packages, 825 table rows, 233 license files |
 | Windows | Windows 11 Pro `10.0.26300.10248` (x64) | `cmd /c ver` |
 | PowerShell | `7.6.11` | `pwsh -NoProfile -Command '$PSVersionTable.PSVersion'` |
 
@@ -38,7 +38,7 @@ Notes:
 | `bin/oxide.exe` | `4e853349205777ae25c78a5558b5349778ea520794e43259a3fca931b942a57d` |
 | `bin/oxide-shell.exe` | `3557b80c9e7f30487e74eaaccbc598eeaf6162e1db0d605d5578187d2332230b` |
 | `bin/oxide-brush-engine.exe` | `e87adca318fe8e14e5d7f728abfc15a2dd730eabef9f712ce2b57450509158b3` |
-| `notices/THIRD_PARTY_NOTICES.md` | `b45edadd077804182689a029f4edd7b52312292880fc1aff7ae5f21244b81f47` |
+| `notices/THIRD_PARTY_NOTICES.md` | `571814df0a2baa999c6a14600f65166eaf6a89f9ad76a3d9fb356620ffc4a840` |
 | `LICENSE` | `152357dd04c00fd6b8f3fd63e9fed8d5021e1a72ceae1beb4cdb0135439bd794` |
 
 The package was built from the working tree, not a commit, so these hashes are not candidate evidence. Re-stage and re-record them against the committed revision.
@@ -327,7 +327,7 @@ if (@($rows | Where-Object { -not $_.Success }).Count -gt 0) {
 | Record stable Rust, Brush and `Cargo.lock` hash | Done for this working tree | Section 1 |
 | Windows comparison procedure and harness | Done as documentation; no measurement run | Section 3 |
 | `cargo +stable build --release --locked --workspace` and package checksums | Build done (exit 0) and package SHA-256 recorded for the working tree; not candidate evidence until re-run on a committed revision | Section 1 |
-| Third-party notice bundle and its tests | Generated (513 packages); 46 notice tests pass; 15 MIT placeholders still need holders from owners | Section 1 |
+| Third-party notice bundle and its tests | Generated (524 packages); 46 notice tests pass; 15 MIT placeholders still need holders from owners | Section 1 |
 | Clean native Windows install, status, runtime suite, uninstall without agents | Not run | Pending Plan Tasks 1 to 4 |
 | Live stock Claude Code and Codex runs | Not run | Pending Task 2 gating and disposable profiles |
 | Migration and interruption fixtures | Not run | Pending Task 3 |
