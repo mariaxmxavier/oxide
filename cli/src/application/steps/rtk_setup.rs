@@ -10,6 +10,7 @@ use std::path::PathBuf;
 use serde_json::Value;
 
 use super::context::{Context, command, text};
+use super::record::codex_homes;
 use super::rtk::pinned_exe;
 use crate::domain::outcome::StepOutcome;
 use crate::domain::plan::StepCheck;
@@ -36,6 +37,16 @@ pub fn check(cx: &Context<'_>) -> Result<StepCheck, String> {
     let exe = pinned_exe(&cx.layout)?;
     if !cx.ports.fs.exists(&exe) {
         return Ok(StepCheck::Missing("pinned RTK is not installed".to_owned()));
+    }
+    for hooks in codex_hook_files(cx) {
+        if let Some(content) = cx.ports.state.read(&hooks).map_err(text)?
+            && windows_rtk_hook(&content)?.is_some()
+        {
+            return Ok(StepCheck::Missing(format!(
+                "{} runs RTK with cmd.exe syntax; {PLAN}",
+                hooks.display()
+            )));
+        }
     }
     let guide = claude_guide(cx);
     cx.check_path(&guide)?;
@@ -70,6 +81,7 @@ pub fn apply(cx: &Context<'_>) -> Result<StepOutcome, String> {
     let exe = exe.display().to_string();
     run_rtk(cx, &exe, CLAUDE_INIT)?;
     run_rtk(cx, &exe, CODEX_INIT)?;
+    fix_codex_hooks(cx)?;
     // `rtk telemetry enable` needs an interactive terminal for consent and exits 1 when stdin is
     // piped, so a failure here is a warning and the rest of the setup still completes.
     let telemetry = enable_telemetry(cx, &exe);
@@ -201,6 +213,96 @@ fn run_rtk(cx: &Context<'_>, exe: &str, args: &[&str]) -> Result<(), String> {
             lines.last().map_or("(no output)", String::as_str)
         ))
     }
+}
+
+/// The Codex `hooks.json` files that may hold RTK's Codex hook.
+fn codex_hook_files(cx: &Context<'_>) -> Vec<PathBuf> {
+    codex_homes(cx, None)
+        .into_iter()
+        .map(|dir| dir.join("hooks.json"))
+        .collect()
+}
+
+/// Rewrites RTK's Codex hook so `commandWindows` runs under PowerShell 7, the shell stock Codex
+/// uses for hooks on Windows. RTK writes a `cmd /c` batch line that PowerShell cannot parse.
+fn fix_codex_hooks(cx: &Context<'_>) -> Result<(), String> {
+    for hooks in codex_hook_files(cx) {
+        cx.check_path(&hooks)?;
+        let Some(content) = cx.ports.state.read(&hooks).map_err(text)? else {
+            continue;
+        };
+        if let Some(rendered) = windows_rtk_hook(&content)? {
+            cx.ports.state.write(&hooks, &rendered).map_err(text)?;
+        }
+    }
+    Ok(())
+}
+
+/// `commandWindows` for RTK's Codex hook: valid PowerShell, resolves RTK from `OXIDE_RTK_PATH`
+/// or `PATH`, and never reads `CODEX_HOME`.
+const RTK_COMMAND_WINDOWS: &str =
+    "& $(if($env:OXIDE_RTK_PATH){$env:OXIDE_RTK_PATH}else{'rtk'}) hook codex";
+
+/// True for the command of RTK's Codex hook. Other hooks, including Herdr's and
+/// Oxcatalyst's, never match.
+fn is_rtk_codex_command(command: &str) -> bool {
+    let trimmed = command.trim_start();
+    let executable = match trimmed.strip_prefix('"') {
+        Some(rest) => rest.split('"').next().unwrap_or(""),
+        None => trimmed.split_whitespace().next().unwrap_or(""),
+    };
+    let file = executable
+        .rsplit(['/', '\\'])
+        .next()
+        .unwrap_or(executable)
+        .to_ascii_lowercase();
+    let rtk = executable.contains("OXIDE_RTK_PATH") || file == "rtk" || file == "rtk.exe";
+    rtk && trimmed.trim_end().ends_with("hook codex")
+}
+
+/// Sets `commandWindows` on every RTK Codex hook that does not already carry the PowerShell
+/// form. Returns `None` when nothing changes.
+///
+/// # Errors
+/// Returns a message when the document is not JSON.
+pub fn windows_rtk_hook(content: &str) -> Result<Option<String>, String> {
+    let mut doc: Value = serde_json::from_str(content)
+        .map_err(|error| format!("hooks.json is not valid JSON: {error}"))?;
+    let mut changed = false;
+    let events = doc
+        .get_mut("hooks")
+        .and_then(Value::as_object_mut)
+        .into_iter()
+        .flat_map(|events| events.values_mut());
+    for group in events.flat_map(|groups| groups.as_array_mut().into_iter().flatten()) {
+        let entries = group
+            .get_mut("hooks")
+            .and_then(Value::as_array_mut)
+            .into_iter()
+            .flatten();
+        for entry in entries {
+            let is_rtk = entry
+                .get("command")
+                .and_then(Value::as_str)
+                .is_some_and(is_rtk_codex_command);
+            if is_rtk
+                && entry.get("commandWindows").and_then(Value::as_str) != Some(RTK_COMMAND_WINDOWS)
+                && let Some(object) = entry.as_object_mut()
+            {
+                object.insert(
+                    "commandWindows".to_owned(),
+                    Value::from(RTK_COMMAND_WINDOWS),
+                );
+                changed = true;
+            }
+        }
+    }
+    if !changed {
+        return Ok(None);
+    }
+    let mut rendered = serde_json::to_string_pretty(&doc).map_err(text)?;
+    rendered.push('\n');
+    Ok(Some(rendered))
 }
 
 /// Removes RTK's own Claude `PreToolUse` hook from `<home>/.claude/settings.json`. Returns

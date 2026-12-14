@@ -91,6 +91,7 @@ struct World {
     rtk_downloads: Cell<usize>,
     fail_rtk_checksum: Cell<bool>,
     rtk_telemetry: Cell<bool>,
+    rtk_codex_hook: Cell<bool>,
     interactive: Cell<bool>,
 }
 
@@ -124,6 +125,7 @@ impl World {
             rtk_downloads: Cell::new(0),
             fail_rtk_checksum: Cell::new(false),
             rtk_telemetry: Cell::new(false),
+            rtk_codex_hook: Cell::new(false),
             interactive: Cell::new(true),
         }
     }
@@ -172,6 +174,9 @@ impl World {
             ["init", "-g", "--codex", "--no-trust-filters"] => {
                 fs::create_dir_all(home.join(".codex")).map_err(failed)?;
                 fs::write(home.join(".codex").join("RTK.md"), "rtk codex guide").map_err(failed)?;
+                if self.rtk_codex_hook.get() {
+                    add_rtk_codex_hook(&home.join(".codex").join("hooks.json")).map_err(failed)?;
+                }
             }
             _ => {}
         }
@@ -1039,6 +1044,35 @@ fn codex_shim_follows_the_active_release_and_uninstall_removes_it() -> TestResul
 
 /// Appends RTK's Claude `PreToolUse` hook to an existing settings file. RTK does not create
 /// settings for a Claude Code that is absent, so a missing file is left missing.
+/// Adds the Codex hook entry as `rtk init -g --codex` writes it: bash syntax in `command` and a
+/// cmd.exe batch line in `commandWindows`, which PowerShell 7 cannot parse.
+fn add_rtk_codex_hook(hooks: &Path) -> io::Result<()> {
+    let mut doc: serde_json::Value = match fs::read_to_string(hooks) {
+        Ok(text) => serde_json::from_str(&text)?,
+        Err(_) => serde_json::json!({}),
+    };
+    let groups = doc
+        .as_object_mut()
+        .ok_or_else(|| io::Error::other("hooks.json is not an object"))?
+        .entry("hooks")
+        .or_insert_with(|| serde_json::json!({}))
+        .as_object_mut()
+        .ok_or_else(|| io::Error::other("hooks is not an object"))?
+        .entry("PreToolUse")
+        .or_insert_with(|| serde_json::json!([]))
+        .as_array_mut()
+        .ok_or_else(|| io::Error::other("PreToolUse is not an array"))?;
+    groups.push(serde_json::json!({
+        "matcher": "Bash",
+        "hooks": [{
+            "type": "command",
+            "command": "\"${OXIDE_RTK_PATH:-rtk}\" hook codex",
+            "commandWindows": "cmd /c if defined OXIDE_RTK_PATH (\"%OXIDE_RTK_PATH%\" hook codex) else (rtk hook codex)"
+        }]
+    }));
+    fs::write(hooks, serde_json::to_string_pretty(&doc)?)
+}
+
 fn add_rtk_claude_hook(settings: &Path) -> io::Result<()> {
     let mut doc: serde_json::Value = match fs::read_to_string(settings) {
         Ok(text) => serde_json::from_str(&text).map_err(io::Error::other)?,
@@ -1464,6 +1498,94 @@ fn herdr_session_start_entries_survive_codex_legacy_migration_without_duplicates
     )
 }
 
+/// Every `commandWindows` string of a Codex hooks file, with the hook's `command`.
+fn windows_commands(path: &Path) -> Result<Vec<(String, String)>, Box<dyn Error>> {
+    let doc: serde_json::Value = serde_json::from_str(&fs::read_to_string(path)?)?;
+    let mut found = Vec::new();
+    for groups in doc
+        .pointer("/hooks")
+        .and_then(serde_json::Value::as_object)
+        .into_iter()
+        .flat_map(|events| events.values())
+    {
+        for hook in groups
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|group| group.get("hooks")?.as_array())
+            .flatten()
+        {
+            if let Some(windows) = hook
+                .get("commandWindows")
+                .and_then(serde_json::Value::as_str)
+            {
+                let command = hook["command"].as_str().unwrap_or_default();
+                found.push((command.to_owned(), windows.to_owned()));
+            }
+        }
+    }
+    Ok(found)
+}
+
+#[test]
+fn codex_rtk_hook_runs_under_the_powershell_session_shell_without_codex_home() -> TestResult {
+    let rig = Rig::new()?;
+    rig.world.rtk_codex_hook.set(true);
+    fs::create_dir_all(rig.codex_hooks().parent().ok_or("no parent")?)?;
+    let original = serde_json::json!({
+        "hooks": {
+            "PreToolUse": [user_hook_group()],
+            "SessionStart": [herdr_codex_session_group()]
+        }
+    });
+    fs::write(rig.codex_hooks(), serde_json::to_string_pretty(&original)?)?;
+
+    ensure_no_failure(&rig.install(&Options::default()))?;
+    ensure_no_failure(&rig.install(&Options::default()))?;
+
+    let hooks = windows_commands(&rig.codex_hooks())?;
+    ensure(hooks.len() == 1, "expected exactly one RTK commandWindows")?;
+    let (command, windows) = &hooks[0];
+    ensure(
+        command == "\"${OXIDE_RTK_PATH:-rtk}\" hook codex",
+        "the POSIX command must stay unchanged",
+    )?;
+    ensure(
+        windows == "& $(if($env:OXIDE_RTK_PATH){$env:OXIDE_RTK_PATH}else{'rtk'}) hook codex",
+        format!("unexpected RTK commandWindows: {windows}"),
+    )?;
+    ensure(
+        !windows.contains("cmd /c") && !windows.contains("if defined") && !windows.contains('%'),
+        "commandWindows still uses cmd.exe syntax",
+    )?;
+    ensure(
+        session_start_groups(&rig.codex_hooks())? == vec![herdr_codex_session_group()],
+        "the Herdr entry changed",
+    )?;
+    ensure(
+        fs::read_to_string(rig.codex_hooks())?.contains("C:/tools/user.exe"),
+        "the user hook was lost",
+    )
+}
+
+#[cfg(windows)]
+#[test]
+fn codex_rtk_windows_command_parses_in_powershell_7() -> TestResult {
+    let rig = Rig::new()?;
+    rig.world.rtk_codex_hook.set(true);
+    ensure_no_failure(&rig.install(&Options::default()))?;
+    let hooks = windows_commands(&rig.codex_hooks())?;
+    ensure(!hooks.is_empty(), "no commandWindows was written")?;
+    for (_, windows) in hooks {
+        let script = "$e=$null;[void][System.Management.Automation.Language.Parser]::ParseInput($env:OXIDE_TEST_CMD,[ref]$null,[ref]$e);if($e.Count){$e|%{[Console]::Error.WriteLine($_.Message)};exit 1}";
+        let status = std::process::Command::new("pwsh.exe")
+            .args(["-NoProfile", "-Command", script])
+            .env("OXIDE_TEST_CMD", &windows)
+            .status()?;
+        ensure(status.success(), format!("pwsh cannot parse: {windows}"))?;
+    }
+    Ok(())
+}
 #[test]
 fn fresh_install_ships_the_notice_table_and_every_license_it_names() -> TestResult {
     let rig = Rig::new()?;
