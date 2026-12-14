@@ -1,11 +1,11 @@
 //! `oxide-shell doctor codex`: checks, and with `--fix` repairs, the wiring that lets stock
-//! Codex run Oxide bash without a fork.
+//! Codex run Oxide shell without a fork.
 //!
 //! Checks: the active release has `bash.exe`; `~/.oxide/bin/codex.exe` is the current PATH
 //! shim; the user PATH puts `~/.oxide/bin` before the directory of the real Codex; the Codex
 //! config registers the `oxide-bash` MCP server; and no stale Oxide-owned `[windows]
 //! shell_path` remains (stock Codex does not read it); and the user `CODEX_HOME` is set, so
-//! Codex session discovery works from any Oxide bash process (`--fix` sets it to the profile's
+//! Codex session discovery works from any Oxide shell process (`--fix` sets it to the profile's
 //! `.codex` when it is unset).
 
 pub(crate) mod lock;
@@ -164,10 +164,10 @@ fn active_release_bin(manifest: &str, oxide_home: &Path) -> Option<PathBuf> {
 
 fn check_active_bash(bash: Option<&Path>) -> Check {
     match bash {
-        Some(path) if path.is_file() => ok("active-bash", path.display().to_string()),
-        Some(path) => drift("active-bash", format!("missing {}", path.display())),
+        Some(path) if path.is_file() => ok("active-shell", path.display().to_string()),
+        Some(path) => drift("active-shell", format!("missing {}", path.display())),
         None => drift(
-            "active-bash",
+            "active-shell",
             "no active Oxide release in install.json".into(),
         ),
     }
@@ -387,7 +387,7 @@ fn check_stale_shell_path(paths: &Paths, release_bin: Option<&Path>, fix: bool) 
     }
 }
 
-/// The user `CODEX_HOME` must be set so that Oxide bash processes can find Codex's home.
+/// The user `CODEX_HOME` must be set so that Oxide shell processes can find Codex's home.
 /// A value already set is kept as written; when it is unset, `--fix` sets it to `profile`.
 /// A value that cannot be read is reported as drift and never written: it may well be set.
 fn check_codex_home(profile: &Path, store: &dyn VariableStore, fix: bool) -> Check {
@@ -403,7 +403,7 @@ fn check_codex_home(profile: &Path, store: &dyn VariableStore, fix: bool) -> Che
         return ok(ID, format!("CODEX_HOME={value}"));
     }
     let problem = format!(
-        "user CODEX_HOME is not set; Oxide bash needs it to find {}",
+        "user CODEX_HOME is not set; Oxide shell needs it to find {}",
         profile.display()
     );
     if !fix {

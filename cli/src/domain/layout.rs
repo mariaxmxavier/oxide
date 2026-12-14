@@ -48,7 +48,7 @@ impl Layout {
         self.stable_shell_dir().join("bash.exe")
     }
 
-    /// `<home>/.oxide/bin/codex.exe`: the PATH shim that starts stock Codex with Oxide bash.
+    /// `<home>/.oxide/bin/codex.exe`: the PATH shim that starts stock Codex with Oxide shell.
     #[must_use]
     pub fn codex_shim(&self) -> PathBuf {
         self.bin_dir().join("codex.exe")

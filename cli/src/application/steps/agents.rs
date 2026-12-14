@@ -172,7 +172,7 @@ pub fn configure(
     agent: Agent,
 ) -> Result<StepOutcome, String> {
     if agent == Agent::Codex {
-        // Codex runs Oxide bash through the PATH shim and the `oxide-bash` MCP server
+        // Codex runs Oxide shell through the PATH shim and the `oxide-bash` MCP server
         // (ConfigureCodexBash), never through `[windows] shell_path`, so nothing is written here.
         return Ok(StepOutcome::Skipped(
             "codex: [windows] shell_path not used; PATH shim and MCP oxide used".to_owned(),

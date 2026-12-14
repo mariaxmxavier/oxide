@@ -110,7 +110,7 @@ fn respond_with_path(
     serde_json::to_string(&response).ok()
 }
 
-/// Utilities Oxide bash bundles and runs in process, so no program of that name exists on `PATH`.
+/// Utilities Oxide shell bundles and runs in process, so no program of that name exists on `PATH`.
 /// Kept in step with `enable -a` of the bundled coreutils (`runtime/tests/posix_paths.rs`).
 const BUILTIN_UTILITIES: &[&str] = &[
     "arch",

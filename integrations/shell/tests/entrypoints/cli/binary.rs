@@ -148,7 +148,7 @@ fn discover_without_install_names_the_expected_brush_version_and_path() {
     assert_eq!(run.json["ok"], false);
     let error = run.json["error"].as_str().unwrap_or_default();
     assert!(
-        error.contains(&format!("Oxide Bash runtime {version} not found")),
+        error.contains(&format!("Oxide shell runtime {version} not found")),
         "{error}"
     );
     let version_dir = sandbox

@@ -78,7 +78,7 @@ pub fn execute(
         Ok(child) => child,
         Err(error) => {
             return BashOutcome {
-                text: format!("{header}\ncannot start bash: {error}\nexit spawn-failed"),
+                text: format!("{header}\ncannot start the Oxide shell: {error}\nexit spawn-failed"),
                 is_error: true,
             };
         }

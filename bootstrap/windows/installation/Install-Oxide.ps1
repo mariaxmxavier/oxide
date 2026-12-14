@@ -87,7 +87,7 @@ if ($PSBoundParameters.ContainsKey('LocalAppData')) {
 
 if ($Command -ne 'status' -and -not $WhatIfPreference) {
     $action = if ($Command -eq 'install') { 'Install' } else { 'Uninstall' }
-    if (-not $PSCmdlet.ShouldProcess('Oxide Bash runtime', $action)) { return }
+    if (-not $PSCmdlet.ShouldProcess('Oxide shell runtime', $action)) { return }
 }
 
 Push-Location $repoRoot

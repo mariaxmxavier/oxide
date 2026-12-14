@@ -21,7 +21,7 @@ pub struct DiscoveredShell {
 #[derive(Debug, Clone, Error, PartialEq, Eq)]
 pub enum DiscoveryError {
     /// No `bash.exe` exists at the expected install location.
-    #[error("Oxide Bash runtime {version} not found at '{path}'")]
+    #[error("Oxide shell runtime {version} not found at '{path}'")]
     NotInstalled {
         /// Pinned Brush version that was searched for.
         version: String,

@@ -67,7 +67,7 @@ if (-not $ShellPath) {
         $recordPath = Join-Path $HomeDir '.oxide\install.json'
         if (-not (Test-Path -LiteralPath $recordPath -PathType Leaf)) {
             if ($WhatIfPreference) {
-                Write-Output "Would configure $Agent after an Oxide Bash release is active."
+                Write-Output "Would configure $Agent after an Oxide shell release is active."
                 return
             }
             throw "Oxide installation record not found at $recordPath. Run oxide install first."
@@ -81,10 +81,10 @@ if (-not $ShellPath) {
         }
         if ($activeId -isnot [string] -or $activeId -cnotmatch '^oxide-[0-9A-Fa-f]{16}\z') {
             if ($WhatIfPreference) {
-                Write-Output "Would configure $Agent after an Oxide Bash release is active."
+                Write-Output "Would configure $Agent after an Oxide shell release is active."
                 return
             }
-            throw "No valid active Oxide Bash release in $recordPath. Run oxide install first."
+            throw "No valid active Oxide shell release in $recordPath. Run oxide install first."
         }
         $ShellPath = Join-Path $HomeDir ".oxide\releases\$activeId\bin\bash.exe"
     }
@@ -95,7 +95,7 @@ if (-not (Test-Path -LiteralPath $ShellPath -PathType Leaf)) {
         Write-Output "Would configure $Agent to use $ShellPath after the runtime is installed."
         return
     }
-    throw "Oxide bash.exe not found at $ShellPath. Run oxide install first."
+    throw "Oxide shell (bash.exe) not found at $ShellPath. Run oxide install first."
 }
 
 $CodexHome = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($CodexHome)
@@ -114,11 +114,11 @@ try {
         $env:OXIDE_TRACE_PATH = $null
     }
 
-    if ($Agent -in @('claude', 'both') -and ($WhatIfPreference -or $PSCmdlet.ShouldProcess($HomeDir, 'Configure Claude Code for Oxide Bash'))) {
+    if ($Agent -in @('claude', 'both') -and ($WhatIfPreference -or $PSCmdlet.ShouldProcess($HomeDir, 'Configure Claude Code for Oxide shell'))) {
         & $OxideShell configure claude @configArgs
         if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
     }
-    if ($Agent -in @('codex', 'both') -and ($WhatIfPreference -or $PSCmdlet.ShouldProcess($CodexHome, 'Configure Codex for Oxide Bash'))) {
+    if ($Agent -in @('codex', 'both') -and ($WhatIfPreference -or $PSCmdlet.ShouldProcess($CodexHome, 'Configure Codex for Oxide shell'))) {
         & $OxideShell configure codex @configArgs --codex-home $CodexHome
         if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
     }

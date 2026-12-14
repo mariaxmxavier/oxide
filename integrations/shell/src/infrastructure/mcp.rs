@@ -89,8 +89,8 @@ fn initialize_result(params: Option<&Value>) -> Value {
 fn tool_schema() -> Value {
     json!({
         "name": TOOL_NAME,
-        "description": "Run a command with Oxide bash (bash.exe -c). Use this instead of the \
-                        default shell for Bash commands.",
+        "description": "Run a command with Oxide shell (bash.exe -c). Use this instead of the \
+                        default shell for shell commands.",
         "inputSchema": {
             "type": "object",
             "properties": {

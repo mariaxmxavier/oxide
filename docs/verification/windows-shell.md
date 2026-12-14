@@ -96,3 +96,16 @@ If Sill or a toolchain is unavailable, mark that comparison missing. Do not subs
 Generate the shipped third-party notice bundle from the exact locked dependency graph used for the candidate. Include each package name, locked version, source, declared license expression, and the license/notice text distributed with its source package. Include the Brush MIT notice and retain Oxide's own license separately. Fail packaging if a locked package's license expression or license text cannot be determined. Record the Cargo.lock SHA-256 alongside the generated notices. Never use an unpinned latest dependency during release packaging.
 
 Generate the bundle with `pwsh -NoProfile -File docs/verification/Write-ThirdPartyNotices.ps1 -OutputDirectory docs/verification/notices` and test the generator with `pwsh -NoProfile -File docs/verification/tests/Test-ThirdPartyNotices.ps1`. Copyright holders come only from `docs/verification/notices-holders.json`, and each line there must appear verbatim in the locked registry source, or the generator fails. Placeholder holder lines are never invented; packages without a holder in their registry source stay marked as unresolved in the bundle.
+
+## Claude Code shell name evidence (2026-12-13)
+
+Question: does Claude Code accept `CLAUDE_CODE_GIT_BASH_PATH` pointing at a launcher not named `bash.exe`, so the shell could ship as `oxide.exe`?
+
+Method: on native Windows, Claude Code run from a temporary directory with `claude -p "Run the shell command: echo hi; type -t grep. Reply with the output only." --allowedTools Bash --output-format stream-json --verbose`. The Oxide `bash.exe` launcher and `oxide-brush-engine.exe` were copied into a temporary directory twice, once as `oxide.exe` and once as `bash.exe`, and `CLAUDE_CODE_GIT_BASH_PATH` was set to each.
+
+| `CLAUDE_CODE_GIT_BASH_PATH` | Tool Claude Code used | Result |
+| --- | --- | --- |
+| `...\b\oxide.exe` | `PowerShell` | rejected: no Bash tool, the command ran in PowerShell and `type -t` failed |
+| `...\b\bash.exe` | `Bash` | accepted: printed `hi` and `builtin` |
+
+Conclusion: Claude Code accepts only a file named `bash.exe` (or `sh.exe`). Oxide keeps the stable `~\.oxide\oxide\bash.exe` and puts its name in the directory. Every message, doctor check, install log line, MCP tool description, status line and guidance text that a user or agent sees calls it the "Oxide shell". `bash.exe` appears only where it is the literal file name.

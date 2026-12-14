@@ -144,7 +144,7 @@ fn verify_without_trace_reports_the_trace_check_as_skipped() {
     assert_eq!(json["summary"]["skipped"], 1);
 }
 
-/// Copies the Oxide Bash executable to its install path and verifies discovery.
+/// Copies the Oxide shell executable to its install path and verifies discovery.
 fn assert_discover_finds(sandbox: &Sandbox) {
     let shell = brush_bash();
     let install = sandbox.path("home").join(".oxide").join("bin");

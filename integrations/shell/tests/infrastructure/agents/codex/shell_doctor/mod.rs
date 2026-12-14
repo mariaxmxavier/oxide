@@ -352,7 +352,7 @@ fn missing_manifest_reports_no_active_release() -> TestResult {
     let report = run(&fx.paths, false, &fx.store(), &fx.codex_store());
     assert!(report.bash.is_none());
     assert_eq!(
-        Fixture::check(&report, "active-bash")?.status,
+        Fixture::check(&report, "active-shell")?.status,
         Status::Drift
     );
     assert!(report.human_line().contains("<no active release>"));

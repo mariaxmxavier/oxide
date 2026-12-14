@@ -1,5 +1,5 @@
 //! `oxide-shell doctor claude`: checks, and with `--fix` repairs, that Claude Code runs the
-//! active Oxide Bash. Claude Code reads `CLAUDE_CODE_GIT_BASH_PATH`; when that names a missing
+//! active Oxide shell. Claude Code reads `CLAUDE_CODE_GIT_BASH_PATH`; when that names a missing
 //! or removed release, Claude Code silently auto-detects a different bash instead.
 //!
 //! Checks: the active release has `bash.exe`, and the user `CLAUDE_CODE_GIT_BASH_PATH` names
@@ -88,9 +88,9 @@ pub fn run(oxide_home: &Path, fix: bool, store: &dyn VariableStore) -> Report {
     let fix = fix && lock.is_some();
     let bash = active_bash(oxide_home);
     checks.push(match &bash {
-        Some(path) => ok("active-bash", path.display().to_string()),
+        Some(path) => ok("active-shell", path.display().to_string()),
         None => drift(
-            "active-bash",
+            "active-shell",
             "no active Oxide release with bash.exe in install.json".into(),
         ),
     });
@@ -100,21 +100,21 @@ pub fn run(oxide_home: &Path, fix: bool, store: &dyn VariableStore) -> Report {
 }
 
 fn check_variable(bash: Option<&Path>, store: &dyn VariableStore, fix: bool) -> Check {
-    // Without an active Oxide bash there is nothing to point at, so the variable is left alone.
+    // Without an active Oxide shell there is nothing to point at, so the variable is left alone.
     let Some(bash) = bash else {
-        return drift(ID, format!("skipped: no active Oxide bash for {VARIABLE}"));
+        return drift(ID, format!("skipped: no active Oxide shell for {VARIABLE}"));
     };
     let Some(value) = store.read() else {
         return drift(ID, format!("cannot read the user {VARIABLE}"));
     };
     let value = value.trim();
     let problem = if value.is_empty() {
-        format!("{VARIABLE} is not set; Claude Code would auto-detect a different bash")
+        format!("{VARIABLE} is not set; Claude Code would auto-detect a different shell")
     } else if same_path(Path::new(value), bash) {
         return ok(ID, bash.display().to_string());
     } else {
         format!(
-            "{VARIABLE} is {value}, not the active Oxide bash {}",
+            "{VARIABLE} is {value}, not the active Oxide shell {}",
             bash.display()
         )
     };

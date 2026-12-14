@@ -96,7 +96,7 @@ fn a_subagent_call_gets_the_export_on_the_rewritten_command() {
 
 #[test]
 fn a_command_the_shell_runs_in_process_is_not_rewritten_to_an_external_rtk_call() {
-    // `ls`, `cat` and `head` are Oxide bash builtins: `rtk ls` would look for an `ls` program
+    // `ls`, `cat` and `head` are Oxide shell builtins: `rtk ls` would look for an `ls` program
     // on PATH, find none, and fail.
     for command in [
         "ls -la /c/repos",

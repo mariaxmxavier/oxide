@@ -27,7 +27,7 @@ pub const EXIT_USAGE: i32 = 2;
 pub const USAGE: &str = concat!(
     "oxide ",
     env!("CARGO_PKG_VERSION"),
-    ": installs the Brush-based Bash runtime and agent configuration.
+    ": installs the Brush-based Oxide shell and agent configuration.
 
 usage:
   oxide install [--verbose] [--force] [--dry-run] [--home <dir>]

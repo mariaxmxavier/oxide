@@ -118,12 +118,12 @@ fn no_active_release_is_drift_and_nothing_is_redirected() {
     let run = doctor_claude(&sandbox, &env_file, &["--fix"]);
 
     assert_eq!(run.code, Some(1), "{}", run.json);
-    assert_eq!(check(&run, "active-bash")["status"], "drift");
+    assert_eq!(check(&run, "active-shell")["status"], "drift");
     assert_eq!(run.json["claude_shell"], serde_json::Value::Null);
     assert_eq!(
         user_value(&env_file),
         "C:\\Program Files\\Git\\bin\\bash.exe",
-        "without an active Oxide bash the variable must be left alone"
+        "without an active Oxide shell the variable must be left alone"
     );
 }
 

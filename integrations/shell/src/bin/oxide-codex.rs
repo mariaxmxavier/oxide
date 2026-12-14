@@ -2,7 +2,7 @@
 //!
 //! Installed as `~/.oxide/bin/codex.exe`, which sits first on the user PATH. It finds the real
 //! `codex` further down PATH, prepends the active Oxide release `bin` directory (so that
-//! `bash` resolves to Oxide bash), sets `OXIDE_CODEX_SHELL` to that `bash.exe`, and runs the
+//! `bash` resolves to Oxide shell), sets `OXIDE_CODEX_SHELL` to that `bash.exe`, and runs the
 //! real Codex with inherited stdio, forwarding its exit code. It works with any Codex version
 //! and never patches Codex itself.
 
@@ -44,7 +44,7 @@ fn run_shim() -> i32 {
     };
 
     let Some(release_bin) = active_bin_dir(&oxide_home) else {
-        eprintln!("oxide-codex: no active Oxide release; running codex without Oxide bash");
+        eprintln!("oxide-codex: no active Oxide release; running codex without Oxide shell");
         return run(&program, &args, &path_var, None);
     };
     let bash = release_bin.join("bash.exe");
@@ -103,7 +103,7 @@ fn ps1_command(program: &Path, args: &[OsString]) -> Command {
     command
 }
 
-/// Applies the PATH and the Oxide bash variable, with inherited stdio, to `command`.
+/// Applies the PATH and the Oxide shell variable, with inherited stdio, to `command`.
 fn command_env<'a>(
     command: &'a mut Command,
     path: &OsStr,
