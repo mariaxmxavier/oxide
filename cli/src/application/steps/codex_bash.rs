@@ -1,6 +1,6 @@
 //! Configure Codex bash: runs `oxide-shell doctor codex --fix --no-log` from the installed hook
 //! helper. The doctor keeps `~/.oxide/bin` first on the user PATH and registers the
-//! `oxide-bash` MCP server in the Codex `config.toml`, so stock Codex needs no fork.
+//! `oxide` MCP server in the Codex `config.toml`, so stock Codex needs no fork.
 //!
 //! The doctor runs on every install so that its status line is always printed. An unchanged
 //! result is a skipped outcome, so a repeated install still reports no change. The step is

@@ -50,7 +50,7 @@ fn run_shim() -> i32 {
     let bash = release_bin.join("bash.exe");
     if !quiet() {
         eprintln!(
-            "oxide: codex shell -> {} (PATH shim; MCP oxide-bash)",
+            "oxide: codex shell -> {} (PATH shim; MCP oxide)",
             bash.display()
         );
     }

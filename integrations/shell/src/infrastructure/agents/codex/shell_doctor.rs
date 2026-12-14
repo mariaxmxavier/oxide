@@ -26,7 +26,10 @@ use crate::infrastructure::doctor::report::{self, drift, fixed, ok};
 pub use crate::infrastructure::doctor::report::{Check, Status};
 
 /// Name of the MCP server registered in Codex `config.toml`.
-pub const MCP_SERVER: &str = "oxide-bash";
+pub const MCP_SERVER: &str = "oxide";
+
+/// The server name earlier releases registered; removed by the doctor's fix.
+pub const LEGACY_MCP_SERVER: &str = "oxide-bash";
 /// Tool timeout registered for the MCP server, in seconds.
 pub const MCP_TIMEOUT_SEC: i64 = 660;
 /// Codex launcher names, any of which marks a directory as holding the real Codex.
@@ -79,7 +82,7 @@ impl Report {
             |p| p.display().to_string(),
         );
         format!(
-            "oxide: codex shell -> {shell} via PATH shim + MCP oxide-bash ({})",
+            "oxide: codex shell -> {shell} via PATH shim + MCP oxide ({})",
             report::state(&self.checks)
         )
     }
@@ -286,15 +289,24 @@ fn check_mcp(paths: &Paths, fix: bool) -> Check {
 }
 
 fn mcp_problems(doc: &DocumentMut, shell: &Path) -> Vec<String> {
+    let mut legacy = Vec::new();
+    if doc
+        .get("mcp_servers")
+        .and_then(Item::as_table)
+        .is_some_and(|servers| servers.contains_key(LEGACY_MCP_SERVER))
+    {
+        legacy.push(format!("legacy [mcp_servers.{LEGACY_MCP_SERVER}] present"));
+    }
     let server = doc
         .get("mcp_servers")
         .and_then(Item::as_table)
         .and_then(|servers| servers.get(MCP_SERVER))
         .and_then(Item::as_table);
     let Some(server) = server else {
-        return vec![format!("missing [mcp_servers.{MCP_SERVER}]")];
+        legacy.push(format!("missing [mcp_servers.{MCP_SERVER}]"));
+        return legacy;
     };
-    let mut problems = Vec::new();
+    let mut problems = legacy;
     let command_ok = server
         .get("command")
         .and_then(Item::as_str)
@@ -322,6 +334,7 @@ fn set_mcp(doc: &mut DocumentMut, shell: &Path) -> Option<()> {
         .or_insert(toml_edit::table())
         .as_table_mut()?;
     servers.set_implicit(true);
+    servers.remove(LEGACY_MCP_SERVER);
     let server = servers
         .entry(MCP_SERVER)
         .or_insert(toml_edit::table())

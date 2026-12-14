@@ -33,6 +33,21 @@ impl Layout {
         self.bin_dir().join(OXIDE_SHELL)
     }
 
+    /// `<home>/.oxide/oxide`: the stable, Oxide-named directory agents are configured with. It holds
+    /// copies of the active release's launchers and engine, so the configured path survives a
+    /// reinstall that replaces and deletes the versioned release directory. Claude Code accepts
+    /// only a file named `bash.exe` or `sh.exe`, so the Oxide name lives in the directory.
+    #[must_use]
+    pub fn stable_shell_dir(&self) -> PathBuf {
+        self.oxide_dir().join("oxide")
+    }
+
+    /// `<home>/.oxide/oxide/bash.exe`, the path written to `CLAUDE_CODE_GIT_BASH_PATH`.
+    #[must_use]
+    pub fn stable_bash(&self) -> PathBuf {
+        self.stable_shell_dir().join("bash.exe")
+    }
+
     /// `<home>/.oxide/bin/codex.exe`: the PATH shim that starts stock Codex with Oxide bash.
     #[must_use]
     pub fn codex_shim(&self) -> PathBuf {

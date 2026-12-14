@@ -50,7 +50,7 @@ pub fn execute(
         .filter(|dir| !on_path(dir, path_env.as_deref()))
         .map(|dir| path_with(&dir, path_env.as_deref()));
     let executed = rewritten.unwrap_or_else(|| command.to_owned());
-    let header = format!("[oxide-bash {}] $ {executed}", bash.display());
+    let header = format!("[oxide {}] $ {executed}", bash.display());
 
     if let Some(dir) = workdir.filter(|dir| !dir.is_dir()) {
         return BashOutcome {

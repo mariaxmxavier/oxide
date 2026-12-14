@@ -694,6 +694,16 @@ impl Rig {
             .to_string()
     }
 
+    /// The stable Oxide-named shell path agents are configured with.
+    fn stable_bash(&self) -> String {
+        self.home
+            .join(".oxide")
+            .join("oxide")
+            .join("bash.exe")
+            .display()
+            .to_string()
+    }
+
     fn env(&self) -> BTreeMap<String, String> {
         self.world.user_env.borrow().clone()
     }
@@ -892,7 +902,6 @@ fn fresh_install_activates_a_verified_release_and_a_repeat_is_a_no_op() -> TestR
     ensure_no_failure(&rig.install(&options))?;
 
     let record = rig.record()?.ok_or("no install record")?;
-    let bash = rig.bash_for(&record.active.id);
     ensure(
         rig.release_dir(&record.active.id)
             .join("bin")
@@ -902,7 +911,7 @@ fn fresh_install_activates_a_verified_release_and_a_repeat_is_a_no_op() -> TestR
     )?;
     let env = rig.env();
     ensure(
-        env.get(CLAUDE_CODE_GIT_BASH_PATH) == Some(&bash),
+        env.get(CLAUDE_CODE_GIT_BASH_PATH) == Some(&rig.stable_bash()),
         "CLAUDE_CODE_GIT_BASH_PATH does not name the active bash",
     )?;
     ensure(
@@ -1011,6 +1020,78 @@ fn overrides_do_not_set_the_user_codex_home() -> TestResult {
     ensure(
         !rig.env().contains_key(CODEX_HOME),
         "--home wrote the user CODEX_HOME",
+    )
+}
+
+#[test]
+fn the_configured_shell_is_a_stable_oxide_path_that_survives_a_reinstall() -> TestResult {
+    let rig = Rig::new()?;
+    let options = Options::default();
+    ensure_no_failure(&rig.install(&options))?;
+    let first = rig.record()?.ok_or("no record")?.active.id;
+
+    let configured = rig
+        .env()
+        .get(CLAUDE_CODE_GIT_BASH_PATH)
+        .cloned()
+        .ok_or("no shell path configured")?;
+    let lower = configured.to_ascii_lowercase();
+    ensure(
+        lower.ends_with("\\oxide\\bash.exe") && !lower.contains("\\releases\\"),
+        format!("the shell path is not the stable Oxide path: {configured}"),
+    )?;
+    let stable = rig.home.join(".oxide").join("oxide");
+    for name in ["bash.exe", "sh.exe", "oxide-brush-engine.exe"] {
+        ensure(
+            stable.join(name).is_file(),
+            format!("{name} is not published"),
+        )?;
+    }
+
+    rig.write_build("v2")?;
+    ensure_no_failure(&rig.install(&options))?;
+    let second = rig.record()?.ok_or("no record")?.active.id;
+    ensure(first != second, "the reinstall did not switch release")?;
+    ensure(
+        rig.env().get(CLAUDE_CODE_GIT_BASH_PATH) == Some(&configured),
+        "the configured shell path changed on reinstall",
+    )?;
+    ensure(
+        Path::new(&configured).is_file(),
+        "the configured shell path vanished after a reinstall",
+    )?;
+    ensure(
+        fs::read(&configured)? == fs::read(rig.release_dir(&second).join("bin").join("bash.exe"))?,
+        "the stable shell does not match the active release",
+    )?;
+
+    ensure_no_failure(&rig.uninstall(&options))?;
+    ensure(!stable.exists(), "uninstall left the stable shell in place")
+}
+
+#[test]
+fn a_session_started_on_a_versioned_shell_keeps_its_release_for_one_more_install() -> TestResult {
+    let rig = Rig::new()?;
+    let options = Options::default();
+    ensure_no_failure(&rig.install(&options))?;
+    let first = rig.record()?.ok_or("no record")?.active.id;
+    rig.world
+        .user_env
+        .borrow_mut()
+        .insert(CLAUDE_CODE_GIT_BASH_PATH.to_owned(), rig.bash_for(&first));
+
+    rig.write_build("v2")?;
+    ensure_no_failure(&rig.install(&options))?;
+    ensure(
+        Path::new(&rig.bash_for(&first)).is_file(),
+        "the release a live session names was deleted in the install that switched the path",
+    )?;
+
+    rig.write_build("v3")?;
+    ensure_no_failure(&rig.install(&options))?;
+    ensure(
+        !rig.release_dir(&first).exists(),
+        "the held release was never removed",
     )
 }
 
@@ -1552,7 +1633,7 @@ fn partial_activation_rolls_back_agent_configuration_and_environment() -> TestRe
     let record_before = fs::read(rig.home.join(".oxide").join("install.json"))?;
     let releases_before = tree(&rig.home.join(".oxide").join("releases"))?;
 
-    *rig.world.fail_env_set.borrow_mut() = Some(CLAUDE_CODE_GIT_BASH_PATH.to_owned());
+    *rig.world.fail_env_set.borrow_mut() = Some(PATH.to_owned());
     let failed = rig.install(&Options::default());
     *rig.world.fail_env_set.borrow_mut() = None;
 
@@ -1709,7 +1790,7 @@ fn crash_during_activation_rolls_forward_to_a_clean_state_on_the_next_run() -> T
     let previous = rig.record()?.ok_or("no record")?.active.id;
 
     rig.write_build("v2")?;
-    *rig.world.crash_env_set.borrow_mut() = Some(CLAUDE_CODE_GIT_BASH_PATH.to_owned());
+    *rig.world.crash_env_set.borrow_mut() = Some(PATH.to_owned());
     crashes(|| rig.install(&Options::default()))?;
     *rig.world.crash_env_set.borrow_mut() = None;
     ensure(rig.journal_exists(), "the crash left no journal to recover")?;
@@ -1719,7 +1800,7 @@ fn crash_during_activation_rolls_forward_to_a_clean_state_on_the_next_run() -> T
     let record = rig.record()?.ok_or("no record")?;
     ensure(record.active.id != previous, "the upgrade did not activate")?;
     ensure(
-        rig.env().get(CLAUDE_CODE_GIT_BASH_PATH) == Some(&rig.bash_for(&record.active.id)),
+        rig.env().get(CLAUDE_CODE_GIT_BASH_PATH) == Some(&rig.stable_bash()),
         "the environment does not name the new release",
     )?;
     ensure(
@@ -1979,10 +2060,9 @@ fn legacy_install_is_migrated_and_only_oxide_owned_assets_are_removed() -> TestR
         settings.contains("user.exe") && settings.contains("\"keep\""),
         "a user hook or setting was lost",
     )?;
-    let record = rig.record()?.ok_or("no record")?;
     let env = rig.env();
     ensure(
-        env.get(CLAUDE_CODE_GIT_BASH_PATH) == Some(&rig.bash_for(&record.active.id)),
+        env.get(CLAUDE_CODE_GIT_BASH_PATH) == Some(&rig.stable_bash()),
         "the legacy shell path was not replaced",
     )?;
     ensure(
@@ -2072,7 +2152,7 @@ fn recovery_preserves_a_settings_edit_made_after_the_crash() -> TestResult {
     fs::create_dir_all(rig.codex_config().parent().ok_or("no parent")?)?;
     fs::write(rig.codex_config(), "model = \"o3\"\n")?;
     rig.world.codex.set(AgentMode::Supported);
-    *rig.world.crash_env_set.borrow_mut() = Some(CLAUDE_CODE_GIT_BASH_PATH.to_owned());
+    *rig.world.crash_env_set.borrow_mut() = Some(PATH.to_owned());
     crashes(|| rig.install(&Options::default()))?;
     *rig.world.crash_env_set.borrow_mut() = None;
     fs::write(rig.codex_config(), "model = \"mine\"\n")?;
@@ -2455,7 +2535,7 @@ fn crash_during_activation_keeps_user_settings_tools_and_logs_intact() -> TestRe
     ensure_no_failure(&rig.install(&Options::default()))?;
 
     rig.write_build("v2")?;
-    *rig.world.crash_env_set.borrow_mut() = Some(CLAUDE_CODE_GIT_BASH_PATH.to_owned());
+    *rig.world.crash_env_set.borrow_mut() = Some(PATH.to_owned());
     crashes(|| rig.install(&Options::default()))?;
     *rig.world.crash_env_set.borrow_mut() = None;
     ensure_user_claude_settings(&rig)?;
@@ -2478,7 +2558,7 @@ fn failed_activation_restores_user_settings_byte_for_byte() -> TestResult {
     fs::write(rig.settings(), USER_SETTINGS)?;
     rig.world.claude.set(AgentMode::Supported);
 
-    *rig.world.fail_env_set.borrow_mut() = Some(CLAUDE_CODE_GIT_BASH_PATH.to_owned());
+    *rig.world.fail_env_set.borrow_mut() = Some(PATH.to_owned());
     let failed = rig.install(&Options::default());
     *rig.world.fail_env_set.borrow_mut() = None;
 

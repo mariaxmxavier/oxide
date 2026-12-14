@@ -88,7 +88,7 @@ fn active_values(
         ),
         (
             CLAUDE_CODE_GIT_BASH_PATH,
-            payload.bash(&cx.layout).display().to_string(),
+            cx.layout.stable_bash().display().to_string(),
         ),
         (
             OXIDE_RTK_PATH,

@@ -20,14 +20,14 @@ pub enum StepId {
     PublishCodexShim,
     /// Validates and writes Claude Code settings with `oxide-shell configure claude`.
     ConfigureClaude,
-    /// Always skipped: Codex uses the PATH shim and the `oxide-bash` MCP server, not
+    /// Always skipped: Codex uses the PATH shim and the `oxide` MCP server, not
     /// `[windows] shell_path`.
     ConfigureCodex,
     /// Installs the release pinned in `dependencies/rtk/dependency.toml`.
     Rtk,
     /// Activates the runtime and the pinned RTK path in the user environment.
     UserEnv,
-    /// Runs `oxide-shell doctor codex --fix --no-log`: PATH order and the `oxide-bash` MCP
+    /// Runs `oxide-shell doctor codex --fix --no-log`: PATH order and the `oxide` MCP
     /// registration for stock Codex.
     ConfigureCodexBash,
     /// Runs `rtk init -g` for Claude Code and Codex, enables RTK telemetry and removes RTK's

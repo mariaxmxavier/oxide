@@ -130,7 +130,7 @@ impl Fixture {
 
     fn mcp_config(&self) -> String {
         format!(
-            "[mcp_servers.oxide-bash]\ncommand = '{}'\nargs = [\"mcp\"]\ntool_timeout_sec = 660\n",
+            "[mcp_servers.oxide]\ncommand = '{}'\nargs = [\"mcp\"]\ntool_timeout_sec = 660\n",
             self.oxide_bin().join(SHELL_BINARY).display()
         )
     }
@@ -226,6 +226,33 @@ fn missing_mcp_registration_is_drift_without_fix_and_fixed_with_fix() -> TestRes
         "backup written"
     );
     assert_eq!(fixed.exit_code(), 0);
+    Ok(())
+}
+
+#[test]
+fn the_legacy_oxide_bash_mcp_table_is_migrated_to_oxide() -> TestResult {
+    let fx = Fixture::new("legacy-mcp")?;
+    fx.install_release()?;
+    fx.make_codex_dir()?;
+    fx.install_shim()?;
+    fx.write_config(
+        &fx.mcp_config()
+            .replace("mcp_servers.oxide]", "mcp_servers.oxide-bash]"),
+    )?;
+
+    let report = run(&fx.paths, false, &fx.store(), &fx.codex_store());
+    assert_eq!(
+        Fixture::check(&report, "mcp-registration")?.status,
+        Status::Drift
+    );
+    let fixed = run(&fx.paths, true, &fx.store(), &fx.codex_store());
+    assert_eq!(
+        Fixture::check(&fixed, "mcp-registration")?.status,
+        Status::Fixed
+    );
+    let text = fx.config_text();
+    assert!(text.contains("[mcp_servers.oxide]"), "{text}");
+    assert!(!text.contains("oxide-bash"), "{text}");
     Ok(())
 }
 

@@ -99,11 +99,32 @@ pub fn retain(cx: &Context<'_>, release: &Payload) -> Result<(), String> {
 /// Returns a message when the list cannot be read or rewritten. A release that cannot be
 /// removed stays listed and is reported in [`Sweep::kept`].
 pub fn sweep(cx: &Context<'_>, active: Option<&Payload>) -> Result<Sweep, String> {
+    sweep_holding(cx, active, None)
+}
+
+/// Like [`sweep`], but a release whose id is `hold` is kept listed for a later sweep. Used for
+/// the release a still-running agent session may be using as its shell.
+///
+/// # Errors
+/// Returns a message when the list cannot be read or rewritten.
+pub fn sweep_holding(
+    cx: &Context<'_>,
+    active: Option<&Payload>,
+    hold: Option<&str>,
+) -> Result<Sweep, String> {
     let listed = load(cx)?;
     let mut result = Sweep::default();
     let mut remaining = Vec::new();
     for release in &listed {
         if active.is_some_and(|active| active.id == release.id) {
+            continue;
+        }
+        if hold == Some(release.id.as_str()) {
+            result.kept.push(format!(
+                "{} kept for one more install: sessions may still use it",
+                release.id
+            ));
+            remaining.push(release.clone());
             continue;
         }
         if env::referenced(cx, &release.dir(&cx.layout)) {
