@@ -33,7 +33,7 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
         }
 
         // Normalize the path (but don't canonicalize it).
-        let cleaned_path = abs_path.normalize();
+        let cleaned_path = crate::sys::fs::simplify_verbatim_path(&abs_path.normalize());
 
         let pwd = cleaned_path.to_string_lossy().to_string();
 
@@ -204,8 +204,10 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
     /// * `name` - The name of the command.
     pub fn resolve_external_command(&mut self, name: &str) -> Option<PathBuf> {
         if crate::sys::fs::contains_path_separator(name) {
+            let path = PathBuf::from(name);
+            let path = crate::sys::fs::translate_posix_path(&path).unwrap_or(path);
             Some(crate::sys::fs::resolve_executable_path(
-                PathBuf::from(name),
+                path,
                 self.working_dir(),
             ))
         } else {
@@ -220,7 +222,9 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
     /// * `path` - The path to get the absolute form of.
     pub fn absolute_path(&self, path: impl AsRef<Path>) -> PathBuf {
         let path = path.as_ref();
-        if path.as_os_str().is_empty() || path.is_absolute() {
+        if let Some(native) = crate::sys::fs::translate_posix_path(path) {
+            native
+        } else if path.as_os_str().is_empty() || path.is_absolute() {
             path.to_owned()
         } else {
             self.working_dir().join(path)

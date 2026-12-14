@@ -44,7 +44,7 @@ fn missing_program_is_a_spawn_failure_with_header() {
     );
     assert!(outcome.is_error);
     assert!(
-        outcome.text.starts_with("[oxide-bash C:\\definitely"),
+        outcome.text.starts_with("[oxide C:\\definitely"),
         "{}",
         outcome.text
     );

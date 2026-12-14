@@ -1,5 +1,5 @@
 //! Minimal MCP stdio server (JSON-RPC 2.0, newline-delimited) that exposes one `bash` tool,
-//! registered in Codex as the `oxide-bash` server.
+//! registered in Codex as the `oxide` server.
 //!
 //! Supported: `initialize`, `notifications/*` (no reply), `ping`, `tools/list`, `tools/call`.
 
@@ -18,9 +18,9 @@ use crate::infrastructure::agents::codex::shell_doctor;
 /// Protocol revision answered when the client does not name one.
 const DEFAULT_PROTOCOL: &str = "2025-06-18";
 /// Server name reported in `initialize`.
-const SERVER_NAME: &str = "oxide-bash";
+const SERVER_NAME: &str = "oxide";
 /// Name of the single tool.
-const TOOL_NAME: &str = "bash";
+const TOOL_NAME: &str = "oxide";
 const PARSE_ERROR: i64 = -32700;
 const INVALID_PARAMS: i64 = -32602;
 const METHOD_NOT_FOUND: i64 = -32601;

@@ -1,4 +1,4 @@
-//! `oxide-shell mcp`: the `oxide-bash` MCP stdio server. Reads JSON-RPC requests from stdin and
+//! `oxide-shell mcp`: the `oxide` MCP stdio server. Reads JSON-RPC requests from stdin and
 //! writes responses to stdout; diagnostics go to stderr only.
 
 use std::env;

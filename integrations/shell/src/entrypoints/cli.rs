@@ -41,7 +41,7 @@ pub const USAGE: &str = "usage:
   oxide-shell configure claude --shell <bash.exe> [--dry-run] [--log-dir <dir>] [--no-log]
   oxide-shell verify --shell <bash.exe> [--log-dir <dir>] [--no-log]
   oxide-shell hook claude-pre-tool-use              (Claude Code PreToolUse hook; stdin JSON)
-  oxide-shell mcp                                   (oxide-bash MCP server; JSON-RPC on stdin)
+  oxide-shell mcp                                   (oxide MCP server; JSON-RPC on stdin)
   oxide-shell doctor codex [--fix] [--codex-home <dir>] [--no-log]
   oxide-shell doctor claude [--fix] [--no-log]
   oxide-shell --help

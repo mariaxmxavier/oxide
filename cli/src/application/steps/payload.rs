@@ -131,6 +131,26 @@ impl Payload {
         self.files.get("bin/oxide-shell.exe").map(String::as_str)
     }
 
+    /// Digest of the release's `bin/bash.exe` launcher.
+    #[must_use]
+    pub fn bash_digest(&self) -> Option<&str> {
+        self.files.get("bin/bash.exe").map(String::as_str)
+    }
+
+    /// Digest of the release's `bin/sh.exe` launcher.
+    #[must_use]
+    pub fn sh_digest(&self) -> Option<&str> {
+        self.files.get("bin/sh.exe").map(String::as_str)
+    }
+
+    /// Digest of the release's `bin/oxide-brush-engine.exe`.
+    #[must_use]
+    pub fn engine_digest(&self) -> Option<&str> {
+        self.files
+            .get("bin/oxide-brush-engine.exe")
+            .map(String::as_str)
+    }
+
     /// Digest of the release's `oxide-codex.exe`, the file the PATH shim must match.
     #[must_use]
     pub fn shim_digest(&self) -> Option<&str> {

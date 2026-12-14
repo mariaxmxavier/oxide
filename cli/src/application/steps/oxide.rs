@@ -8,9 +8,20 @@ use super::payload::{self, OXIDE_CODEX, Payload};
 use super::pending;
 use super::record::InstallRecord;
 use super::transaction::{self, Transaction};
+use crate::domain::env::CLAUDE_CODE_GIT_BASH_PATH;
 use crate::domain::layout::OXIDE_SHELL;
 use crate::domain::outcome::StepOutcome;
 use crate::domain::plan::StepCheck;
+
+/// The files of the stable Oxide shell directory: file name, and the digest the active release
+/// names for it.
+type StableFile = (&'static str, fn(&Payload) -> Option<&str>);
+
+const STABLE_SHELL: [StableFile; 3] = [
+    ("bash.exe", Payload::bash_digest),
+    ("sh.exe", Payload::sh_digest),
+    ("oxide-brush-engine.exe", Payload::engine_digest),
+];
 
 /// Name of the PATH shim inside `~/.oxide/bin`, for messages.
 const CODEX_SHIM: &str = "codex.exe";
@@ -150,12 +161,27 @@ pub fn record(cx: &Context<'_>, tx: &Transaction<'_, '_>) -> Result<StepOutcome,
 /// # Errors
 /// Returns a message when the step cannot be evaluated or applied.
 pub fn helper_check(cx: &Context<'_>) -> Result<StepCheck, String> {
-    binary_check(
+    let helper = binary_check(
         cx,
         &cx.layout.hook_helper(),
         OXIDE_SHELL,
         Payload::helper_digest,
-    )
+    )?;
+    if helper != StepCheck::Satisfied {
+        return Ok(helper);
+    }
+    for (name, digest_of) in STABLE_SHELL {
+        let check = binary_check(
+            cx,
+            &cx.layout.stable_shell_dir().join(name),
+            &format!("oxide/{name}"),
+            digest_of,
+        )?;
+        if check != StepCheck::Satisfied {
+            return Ok(check);
+        }
+    }
+    Ok(StepCheck::Satisfied)
 }
 
 /// Status check: the PATH shim at `~/.oxide/bin/codex.exe` matches the active release.
@@ -203,13 +229,26 @@ pub fn publish_helper(
     cx: &Context<'_>,
     tx: &mut Transaction<'_, '_>,
 ) -> Result<StepOutcome, String> {
-    publish_binary(
+    let mut outcome = publish_binary(
         cx,
         tx,
         &cx.layout.hook_helper(),
         OXIDE_SHELL,
         Payload::helper_digest,
-    )
+    )?;
+    for (name, digest_of) in STABLE_SHELL {
+        let published = publish_binary(
+            cx,
+            tx,
+            &cx.layout.stable_shell_dir().join(name),
+            name,
+            digest_of,
+        )?;
+        if matches!(published, StepOutcome::Ok(_)) {
+            outcome = published;
+        }
+    }
+    Ok(outcome)
 }
 
 /// Publishes the candidate's `oxide-codex.exe` as `~/.oxide/bin/codex.exe`. Journaled like the
@@ -284,7 +323,15 @@ pub fn commit(cx: &Context<'_>) -> Result<StepOutcome, String> {
     let committed = transaction::commit(cx)?;
 
     let active = InstallRecord::load(cx)?.map(|record| record.active);
-    let sweep = pending::sweep(cx, active.as_ref())?;
+    // Sessions started before the shell path became stable still hold the old release path in
+    // their environment, so the release this install left behind survives one more install.
+    let hold = match (&journal, &previous) {
+        (Some(journal), Some(previous)) if switched_off(cx, journal, previous) => {
+            Some(previous.id.clone())
+        }
+        _ => None,
+    };
+    let sweep = pending::sweep_holding(cx, active.as_ref(), hold.as_deref())?;
     let mut parts = Vec::new();
     if let Some(journal) = &committed
         && !journal.changes.is_empty()
@@ -299,7 +346,7 @@ pub fn commit(cx: &Context<'_>) -> Result<StepOutcome, String> {
             .map(|id| format!("removed superseded release {id}")),
     );
 
-    if !sweep.kept.is_empty() {
+    if hold.is_none() && !sweep.kept.is_empty() {
         parts.extend(sweep.kept);
         return Ok(StepOutcome::Warn(parts.join("; ")));
     }
@@ -312,6 +359,15 @@ pub fn commit(cx: &Context<'_>) -> Result<StepOutcome, String> {
             journal.candidate.as_ref().map_or("", |c| c.id.as_str())
         )),
         None => StepOutcome::Skipped("no install to commit".to_owned()),
+    })
+}
+
+/// True when this install replaced a shell path that named `previous` with another value.
+fn switched_off(cx: &Context<'_>, journal: &transaction::Journal, previous: &Payload) -> bool {
+    journal.changes.iter().any(|change| {
+        matches!(change, transaction::Change::Environment { name, before: Some(before), .. }
+            if name == CLAUDE_CODE_GIT_BASH_PATH
+                && crate::domain::layout::is_within(before, &previous.dir(&cx.layout)))
     })
 }
 
@@ -338,6 +394,7 @@ pub fn release_uninstall_check(cx: &Context<'_>) -> Result<StepCheck, String> {
     let present = InstallRecord::load(cx)?.is_some()
         || cx.ports.fs.exists(&cx.layout.hook_helper())
         || cx.ports.fs.exists(&cx.layout.codex_shim())
+        || cx.ports.fs.exists(&cx.layout.stable_bash())
         || !pending::load(cx)?.is_empty();
     Ok(if present {
         StepCheck::Missing("an installed runtime release remains".to_owned())
@@ -402,6 +459,16 @@ pub fn release_uninstall(cx: &Context<'_>) -> Result<StepOutcome, String> {
         Payload::helper_digest,
         &mut kept,
     )?;
+    for (name, digest_of) in STABLE_SHELL {
+        remove_owned(
+            cx,
+            &cx.layout.stable_shell_dir().join(name),
+            &format!("oxide/{name}"),
+            (record.as_ref(), pending_releases.as_slice()),
+            digest_of,
+            &mut kept,
+        )?;
+    }
     remove_owned(
         cx,
         &cx.layout.codex_shim(),
@@ -417,6 +484,7 @@ pub fn release_uninstall(cx: &Context<'_>) -> Result<StepOutcome, String> {
     }
     let sweep = pending::sweep(cx, None)?;
     let state = cx.ports.state;
+    state.prune(&cx.layout.stable_shell_dir()).map_err(text)?;
     state.prune(&cx.layout.bin_dir()).map_err(text)?;
     state.prune(&cx.layout.releases_dir()).map_err(text)?;
     let mut parts = vec![record.map_or_else(

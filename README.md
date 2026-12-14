@@ -22,7 +22,7 @@ cargo run --locked -p oxide -- install
 
 The installer builds the locked workspace, including the Brush engine and the `bash` and `sh` launchers, installs the pinned RTK release, and installs the shell files under `~/.oxide`. `oxide install --dry-run` (or `-WhatIf` through the wrapper) previews every change without writing. `oxide status` reports the installed state.
 
-The installer manages four user environment values: `CLAUDE_CODE_GIT_BASH_PATH`, `OXIDE_TRACE_PATH`, `OXIDE_RTK_PATH`, and the user `Path`. It does not write `[windows] shell_path` for Codex; Codex uses the PATH shim and the `oxide-bash` MCP server instead, described under [Codex](#codex). Before Oxide overwrites a user environment value, it saves the prior value under `%LOCALAPPDATA%\Oxide\backups\`. RTK is dispatched by the shell. `oxide install` also configures RTK globally with the pinned executable (`rtk init -g` for Claude Code and `rtk init -g --codex` for Codex, which write RTK's instruction files and the Codex hook) and enables RTK telemetry. It removes RTK's own Claude Code `PreToolUse` hook, because the `oxide-shell` hook is the single Bash rewrite point for Claude Code.
+`CLAUDE_CODE_GIT_BASH_PATH` points at the stable `~\.oxide\oxide\bash.exe` (with `sh.exe` and the engine beside it), not into a versioned release, so running Claude Code sessions keep a shell across reinstalls. Claude Code accepts only a file named `bash.exe` or `sh.exe`, so the Oxide name is the directory. The release an install replaces is kept for one more install when the configured path used to name it. The installer manages four user environment values: `CLAUDE_CODE_GIT_BASH_PATH`, `OXIDE_TRACE_PATH`, `OXIDE_RTK_PATH`, and the user `Path`. It does not write `[windows] shell_path` for Codex; Codex uses the PATH shim and the `oxide` MCP server instead, described under [Codex](#codex). Before Oxide overwrites a user environment value, it saves the prior value under `%LOCALAPPDATA%\Oxide\backups\`. RTK is dispatched by the shell. `oxide install` also configures RTK globally with the pinned executable (`rtk init -g` for Claude Code and `rtk init -g --codex` for Codex, which write RTK's instruction files and the Codex hook) and enables RTK telemetry. It removes RTK's own Claude Code `PreToolUse` hook, because the `oxide-shell` hook is the single Bash rewrite point for Claude Code.
 
 ## Layout
 
@@ -30,7 +30,7 @@ The installer manages four user environment values: `CLAUDE_CODE_GIT_BASH_PATH`,
 | --- | --- |
 | `runtime/` | `bash` and `sh` launchers and the `oxide-brush-engine` binary, built on `brush-shell` with its bundled coreutils feature |
 | `cli/` | Installer, `status`, and `uninstall` commands, and the install layout |
-| `integrations/shell/` | `oxide-shell` helper: `verify`, `configure claude|codex`, `mcp` (the `oxide-bash` MCP server), `doctor codex`, `doctor claude`; and the `oxide-codex` PATH shim |
+| `integrations/shell/` | `oxide-shell` helper: `verify`, `configure claude|codex`, `mcp` (the `oxide` MCP server), `doctor codex`, `doctor claude`; and the `oxide-codex` PATH shim |
 | `vendor/brush-core/` | Pinned Brush core with Oxide's external-command RTK dispatch patch |
 | `dependencies/rtk/` | Immutable Windows RTK release and executable hash pin |
 | `bootstrap/windows/` | PowerShell wrappers that delegate to the CLI |
@@ -67,14 +67,14 @@ oxide rtk status|uninstall [--dry-run] [--home <dir>] [--local-app-data <dir>]
 oxide-shell verify --shell <path> [--log-dir <dir>] [--no-log]
 oxide-shell configure claude --shell <path> [--dry-run] [--log-dir <dir>] [--no-log]
 oxide-shell configure codex  --shell <path> [--codex-home <dir>] [--dry-run] [--log-dir <dir>] [--no-log]
-oxide-shell mcp                                   (oxide-bash MCP server; JSON-RPC on stdin)
+oxide-shell mcp                                   (oxide MCP server; JSON-RPC on stdin)
 oxide-shell doctor codex [--fix] [--codex-home <dir>] [--no-log]
 oxide-shell doctor claude [--fix] [--no-log]
 ```
 
 `CODEX_HOME`, when set, selects the Codex configuration directory; `--home` ignores it and uses `<dir>\.codex`. `--home` and `--local-app-data` redirect every path Oxide owns into a separate root. With either option, the installer does not change the persistent user environment or any agent configuration. `--force` runs each install step even when its check is satisfied.
 
-`uninstall` removes only files and registrations that Oxide created. It restores backed-up environment values, removes `~/.oxide/bin/codex.exe` when it matches a release, and removes the Codex `[windows] shell_path` entry and the `[mcp_servers.oxide-bash]` table only when they name an Oxide-owned path. Unrelated executables, user hooks, user settings, and historical logs are kept.
+`uninstall` removes only files and registrations that Oxide created. It restores backed-up environment values, removes `~/.oxide/bin/codex.exe` when it matches a release, and removes the Codex `[windows] shell_path` entry and the `[mcp_servers.oxide]` table only when they name an Oxide-owned path. Unrelated executables, user hooks, user settings, and historical logs are kept.
 
 `oxide-shell verify` runs the explicit `--shell` path through the Brush verification contract and does not discover agents.
 
@@ -110,8 +110,8 @@ Claude Code and Codex are compatibility targets. Shell selection is to be verifi
 
 Oxide works with stock, latest Codex and carries no Codex fork. It uses three pieces:
 
-- **PATH shim.** `~/.oxide/bin/codex.exe` (built from `oxide-codex`) sits first on the user `Path`. It finds the real `codex` further down `Path`, prepends the active release `bin` directory, sets `OXIDE_CODEX_SHELL` to that `bash.exe`, and starts the real Codex with inherited stdio, forwarding its exit code. It prints `oxide: codex shell -> <bash.exe> (PATH shim; MCP oxide-bash)` unless `OXIDE_QUIET=1`.
-- **MCP server.** `config.toml` registers `[mcp_servers.oxide-bash]` with `command` set to `~/.oxide/bin/oxide-shell.exe`, `args = ["mcp"]` and `tool_timeout_sec = 660`. The server exposes one `bash` tool that runs the active Oxide `bash.exe -c`, with the RTK rewrite, a timeout that kills the process tree, and output capped to its last 30000 characters.
+- **PATH shim.** `~/.oxide/bin/codex.exe` (built from `oxide-codex`) sits first on the user `Path`. It finds the real `codex` further down `Path`, prepends the active release `bin` directory, sets `OXIDE_CODEX_SHELL` to that `bash.exe`, and starts the real Codex with inherited stdio, forwarding its exit code. It prints `oxide: codex shell -> <bash.exe> (PATH shim; MCP oxide)` unless `OXIDE_QUIET=1`.
+- **MCP server.** `config.toml` registers `[mcp_servers.oxide]` with `command` set to `~/.oxide/bin/oxide-shell.exe`, `args = ["mcp"]` and `tool_timeout_sec = 660`. The server exposes one `oxide` tool that runs the active Oxide `bash.exe -c`, with the RTK rewrite, a timeout that kills the process tree, and output capped to its last 30000 characters.
 - **Doctor.** `oxide-shell doctor codex` checks the active release, the shim, the user `Path` order, the MCP registration, any stale `[windows] shell_path`, and that the user `CODEX_HOME` is set (`--fix` sets it to `%USERPROFILE%\.codex` when unset, so Codex session discovery works from Oxide bash; `oxide install` runs this fix). It prints one JSON object (`status`, `checks`, `line`) on stdout and the `oxide: codex shell -> ...` line on stderr. Exit 0 means ok or fixed, 1 means drift remains. `--fix` repairs what it can; it takes `~/.oxide/doctor.lock` and writes `config.toml` atomically, so concurrent runs do not race.
 
 - **Claude doctor.** `oxide-shell doctor claude` checks that the user `CLAUDE_CODE_GIT_BASH_PATH` names the active release's `bash.exe`. A missing or stale value is drift, because Claude Code would otherwise silently auto-detect a different bash. `--fix` sets the variable to the active Oxide bash. It prints the same JSON shape as the Codex doctor (with `claude_shell` in place of `codex_shell`) and the `oxide: claude shell -> ...` line, and it shares `~/.oxide/doctor.lock` with the Codex doctor. Exit codes match the Codex doctor. `OXIDE_DOCTOR_USER_ENV_FILE` is a test-only seam: when set, the doctor reads and writes that file instead of the user environment. Production runs must leave it unset.

@@ -19,7 +19,10 @@ use crate::domain::plan::StepCheck;
 pub const HOOK: &str = "~/.oxide/bin/oxide-shell.exe hook claude-pre-tool-use";
 
 /// Name of the Codex MCP server table, `[mcp_servers.oxide-bash]`, registered by the doctor.
-const MCP_SERVER: &str = "oxide-bash";
+const MCP_SERVER: &str = "oxide";
+
+/// The server name earlier releases registered.
+const LEGACY_MCP_SERVER: &str = "oxide-bash";
 
 /// An optional client that runs Oxide's shell.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -172,7 +175,7 @@ pub fn configure(
         // Codex runs Oxide bash through the PATH shim and the `oxide-bash` MCP server
         // (ConfigureCodexBash), never through `[windows] shell_path`, so nothing is written here.
         return Ok(StepOutcome::Skipped(
-            "codex: [windows] shell_path not used; PATH shim and MCP oxide-bash used".to_owned(),
+            "codex: [windows] shell_path not used; PATH shim and MCP oxide used".to_owned(),
         ));
     }
     let payload: Payload = tx.candidate()?.clone();
@@ -390,17 +393,19 @@ pub fn unmerge_codex(layout: &Layout, content: &str) -> Result<Option<String>, S
 
     let mut servers_empty = false;
     if let Some(servers) = doc.get_mut("mcp_servers").and_then(Item::as_table_like_mut) {
-        let owned = servers
-            .get(MCP_SERVER)
-            .and_then(Item::as_table_like)
-            .and_then(|server| server.get("command"))
-            .and_then(Item::as_str)
-            .is_some_and(|command| layout.owns(command));
-        if owned {
-            servers.remove(MCP_SERVER);
-            servers_empty = servers.is_empty();
-            changed = true;
+        for name in [MCP_SERVER, LEGACY_MCP_SERVER] {
+            let owned = servers
+                .get(name)
+                .and_then(Item::as_table_like)
+                .and_then(|server| server.get("command"))
+                .and_then(Item::as_str)
+                .is_some_and(|command| layout.owns(command));
+            if owned {
+                servers.remove(name);
+                changed = true;
+            }
         }
+        servers_empty = servers.is_empty();
     }
     if servers_empty {
         doc.remove("mcp_servers");

@@ -30,7 +30,7 @@ fn initialize_answers_with_tools_capability_and_server_name() -> TestResult {
     assert_eq!(response["id"], 1);
     assert_eq!(response["result"]["protocolVersion"], "2024-11-05");
     assert_eq!(response["result"]["capabilities"]["tools"], json!({}));
-    assert_eq!(response["result"]["serverInfo"]["name"], "oxide-bash");
+    assert_eq!(response["result"]["serverInfo"]["name"], "oxide");
     Ok(())
 }
 
@@ -58,7 +58,7 @@ fn tools_list_exposes_one_bash_tool_with_command_required() -> TestResult {
         .as_array()
         .ok_or("tools array")?;
     assert_eq!(tools.len(), 1);
-    assert_eq!(tools[0]["name"], "bash");
+    assert_eq!(tools[0]["name"], "oxide");
     assert_eq!(tools[0]["inputSchema"]["required"], json!(["command"]));
     assert_eq!(
         tools[0]["inputSchema"]["properties"]["timeout_ms"]["maximum"],
@@ -69,7 +69,7 @@ fn tools_list_exposes_one_bash_tool_with_command_required() -> TestResult {
 
 #[test]
 fn bash_call_without_active_release_is_a_tool_error() -> TestResult {
-    let line = r#"{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"bash","arguments":{"command":"echo hi"}}}"#;
+    let line = r#"{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"oxide","arguments":{"command":"echo hi"}}}"#;
     let response = call(line).ok_or("call replies")?;
     assert_eq!(response["result"]["isError"], true);
     let text = response["result"]["content"][0]["text"]
@@ -83,7 +83,7 @@ fn bash_call_without_active_release_is_a_tool_error() -> TestResult {
 fn unknown_tool_and_empty_command_are_invalid_params() -> TestResult {
     let unknown = r#"{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"zsh","arguments":{"command":"ls"}}}"#;
     assert_eq!(call(unknown).ok_or("replies")?["error"]["code"], -32602);
-    let empty = r#"{"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"bash","arguments":{"command":"  "}}}"#;
+    let empty = r#"{"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"oxide","arguments":{"command":"  "}}}"#;
     assert_eq!(call(empty).ok_or("replies")?["error"]["code"], -32602);
     Ok(())
 }

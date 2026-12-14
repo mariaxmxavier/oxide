@@ -306,6 +306,42 @@ pub fn push_path_for_pattern(path: &mut PathBuf, component: &str) {
     buf.push(component);
 }
 
+/// Translates a POSIX-style absolute path to the Windows path it stands for.
+///
+/// `/c` and `/c/rest` become `C:\` and `C:\rest` (the drive letter must be a whole first
+/// component); `/tmp` and `/tmp/rest` live under the temporary directory. Any other path,
+/// including drive-letter, UNC and relative paths, yields `None`.
+pub fn translate_posix_path(path: &Path) -> Option<PathBuf> {
+    let text = path.to_str()?;
+    let rest = text.strip_prefix(['/', '\\'])?;
+    if rest.starts_with(['/', '\\']) {
+        return None;
+    }
+    let (first, tail) = match rest.split_once(['/', '\\']) {
+        Some((first, tail)) => (first, tail),
+        None => (rest, ""),
+    };
+    let mut root = match first.as_bytes() {
+        [letter] if letter.is_ascii_alphabetic() => {
+            PathBuf::from(format!("{}:\\", letter.to_ascii_uppercase() as char))
+        }
+        _ if first.eq_ignore_ascii_case("tmp") => std::env::temp_dir(),
+        _ => return None,
+    };
+    for component in tail.split(['/', '\\']).filter(|part| !part.is_empty()) {
+        root.push(component);
+    }
+    Some(root)
+}
+
+/// Removes the `\\?\` verbatim prefix from a path, when the rest is a plain drive path.
+pub fn simplify_verbatim_path(path: &Path) -> PathBuf {
+    path.to_str()
+        .and_then(|text| text.strip_prefix(r"\\?\"))
+        .filter(|rest| rest.as_bytes().get(1) == Some(&b':'))
+        .map_or_else(|| path.to_path_buf(), PathBuf::from)
+}
+
 /// Normalizes path separators for shell output.
 ///
 /// On Windows, replaces `\` with `/` since backslash is the shell escape character.
