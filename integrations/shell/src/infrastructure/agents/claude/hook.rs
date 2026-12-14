@@ -71,7 +71,12 @@ fn respond_with_path(
     }
     let tool_input = payload.get("tool_input")?.as_object()?;
     let original = tool_input.get("command")?.as_str()?;
-    let shown = rewriter.rewrite(original).filter(|text| text != original);
+    // `rtk <name>` runs `<name>` as a program found on PATH, which an in-process builtin is not.
+    let shown = if runs_builtin(original) {
+        None
+    } else {
+        rewriter.rewrite(original).filter(|text| text != original)
+    };
     // A rewrite runs only when its tool directory can be made resolvable (fail open otherwise).
     let prefix = resolvable_prefix(rewriter.tool_dir().as_deref(), path_env);
     let rewritten = shown.filter(|_| prefix.is_some());
@@ -103,6 +108,105 @@ fn respond_with_path(
             Value::String(format!("RTK: {} -> {}", clip(original), clip(rewritten)));
     }
     serde_json::to_string(&response).ok()
+}
+
+/// Utilities Oxide bash bundles and runs in process, so no program of that name exists on `PATH`.
+/// Kept in step with `enable -a` of the bundled coreutils (`runtime/tests/posix_paths.rs`).
+const BUILTIN_UTILITIES: &[&str] = &[
+    "arch",
+    "b2sum",
+    "base32",
+    "base64",
+    "basename",
+    "basenc",
+    "cat",
+    "cksum",
+    "comm",
+    "cp",
+    "csplit",
+    "cut",
+    "date",
+    "dd",
+    "df",
+    "dir",
+    "dircolors",
+    "dirname",
+    "du",
+    "env",
+    "expand",
+    "expr",
+    "factor",
+    "find",
+    "fmt",
+    "fold",
+    "head",
+    "hostname",
+    "join",
+    "link",
+    "ln",
+    "ls",
+    "md5sum",
+    "mkdir",
+    "mktemp",
+    "more",
+    "mv",
+    "nl",
+    "nproc",
+    "numfmt",
+    "od",
+    "paste",
+    "pr",
+    "printenv",
+    "ptx",
+    "readlink",
+    "realpath",
+    "rm",
+    "rmdir",
+    "seq",
+    "sha1sum",
+    "sha224sum",
+    "sha256sum",
+    "sha384sum",
+    "sha512sum",
+    "shred",
+    "shuf",
+    "sleep",
+    "sort",
+    "split",
+    "sum",
+    "sync",
+    "tac",
+    "tail",
+    "tee",
+    "touch",
+    "tr",
+    "truncate",
+    "tsort",
+    "uname",
+    "unexpand",
+    "uniq",
+    "unlink",
+    "vdir",
+    "wc",
+    "whoami",
+    "xargs",
+    "yes",
+];
+
+/// Whether any command of the pipeline or list `command` is a bundled in-process utility.
+fn runs_builtin(command: &str) -> bool {
+    command
+        .split(['|', '&', ';', '\n', '(', ')', '{', '}'])
+        .filter_map(|segment| segment.split_whitespace().find(|word| !is_assignment(word)))
+        .map(|word| word.trim_matches(['"', '\'']))
+        .any(|word| BUILTIN_UTILITIES.contains(&word))
+}
+
+/// Whether `word` is a `NAME=value` prefix assignment.
+fn is_assignment(word: &str) -> bool {
+    word.split_once('=').is_some_and(|(name, _)| {
+        !name.is_empty() && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
+    })
 }
 
 /// Shortens `text` to [`MESSAGE_CHARS`] characters, marking the cut with `...`.

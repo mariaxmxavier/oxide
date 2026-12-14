@@ -316,3 +316,51 @@ mod tests {
         assert_eq!(session_trace_path(flat, None, None), flat);
     }
 }
+
+/// Utilities whose operands are file names, so POSIX-style paths in them are translated.
+const PATH_UTILITIES: &[&str] = &[
+    "base32", "base64", "basename", "basenc", "cat", "cksum", "b2sum", "md5sum", "sha1sum",
+    "sha224sum", "sha256sum", "sha384sum", "sha512sum", "comm", "cp", "csplit", "cut", "dd", "df",
+    "dir", "dirname", "du", "expand", "find", "fmt", "fold", "head", "join", "link", "ln", "ls",
+    "mkdir", "mktemp", "more", "mv", "nl", "od", "paste", "pr", "ptx", "readlink", "realpath",
+    "rm", "rmdir", "shred", "shuf", "sort", "split", "sum", "tac", "tail", "tee", "test", "touch",
+    "truncate", "tsort", "unexpand", "uniq", "unlink", "vdir", "wc", "xargs",
+];
+
+/// Whether the bundled utility `name` takes file names as operands.
+#[must_use]
+pub fn takes_paths(name: &str) -> bool {
+    PATH_UTILITIES.contains(&name)
+}
+
+/// Translates a POSIX-style operand (`/c/x`, `/tmp/x`) to its Windows path; others pass through.
+#[must_use]
+pub fn native_operand(arg: &std::ffi::OsStr) -> std::ffi::OsString {
+    brush_core::sys::fs::translate_posix_path(std::path::Path::new(arg))
+        .map_or_else(|| arg.to_os_string(), PathBuf::into_os_string)
+}
+
+/// The utilities bundled with Oxide: uutils coreutils plus GNU-compatible `find` and `xargs`.
+#[must_use]
+pub fn bundled_commands() -> std::collections::HashMap<String, fn(Vec<std::ffi::OsString>) -> i32> {
+    let mut commands = brush_coreutils_builtins::bundled_commands();
+    commands.insert("find".to_string(), find as fn(Vec<std::ffi::OsString>) -> i32);
+    commands.insert("xargs".to_string(), xargs as fn(Vec<std::ffi::OsString>) -> i32);
+    commands
+}
+
+fn texts(args: &[std::ffi::OsString]) -> Vec<String> {
+    args.iter().map(|arg| arg.to_string_lossy().into_owned()).collect()
+}
+
+fn find(args: Vec<std::ffi::OsString>) -> i32 {
+    let owned = texts(&args);
+    let refs: Vec<&str> = owned.iter().map(String::as_str).collect();
+    findutils::find::find_main(&refs, &findutils::find::StandardDependencies::new())
+}
+
+fn xargs(args: Vec<std::ffi::OsString>) -> i32 {
+    let owned = texts(&args);
+    let refs: Vec<&str> = owned.iter().map(String::as_str).collect();
+    findutils::xargs::xargs_main(&refs)
+}

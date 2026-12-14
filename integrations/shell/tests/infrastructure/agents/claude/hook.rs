@@ -76,9 +76,9 @@ fn a_main_thread_bash_call_is_rewritten_without_an_agent_export() {
 
 #[test]
 fn a_subagent_call_gets_the_export_on_the_rewritten_command() {
-    let rewriter = Fixed::new(Some("rtk ls"));
+    let rewriter = Fixed::new(Some("rtk git status"));
     let response = respond(
-        bash("ls", Some("sub")).as_bytes(),
+        bash("git status", Some("sub")).as_bytes(),
         Some("parent"),
         &rewriter,
     )
@@ -86,9 +86,41 @@ fn a_subagent_call_gets_the_export_on_the_rewritten_command() {
     let value = parse(&response);
     assert_eq!(
         value["hookSpecificOutput"]["updatedInput"]["command"],
-        json!("export OXIDE_AGENT_PATH='parent/sub'; rtk ls")
+        json!("export OXIDE_AGENT_PATH='parent/sub'; rtk git status")
     );
-    assert_eq!(value["systemMessage"], json!("RTK: ls -> rtk ls"));
+    assert_eq!(
+        value["systemMessage"],
+        json!("RTK: git status -> rtk git status")
+    );
+}
+
+#[test]
+fn a_command_the_shell_runs_in_process_is_not_rewritten_to_an_external_rtk_call() {
+    // `ls`, `cat` and `head` are Oxide bash builtins: `rtk ls` would look for an `ls` program
+    // on PATH, find none, and fail.
+    for command in [
+        "ls -la /c/repos",
+        "cat notes.txt | head -5",
+        "cd src && ls",
+        "git status; wc -l x",
+        "FOO=1 ls",
+    ] {
+        let rewriter = Fixed::new(Some("rtk anything"));
+        assert_eq!(
+            respond(bash(command, None).as_bytes(), None, &rewriter),
+            None,
+            "{command}"
+        );
+    }
+}
+
+#[test]
+fn an_external_command_is_still_rewritten() {
+    for command in ["git status", "cargo test 2>&1", "rg foo && git log"] {
+        let rewriter = Fixed::new(Some("rtk x"));
+        let response = respond(bash(command, None).as_bytes(), None, &rewriter);
+        assert!(response.is_some(), "{command}");
+    }
 }
 
 #[test]
@@ -127,10 +159,11 @@ fn other_tools_and_unusable_input_print_nothing() {
 #[test]
 fn a_closure_can_be_the_rewriter() {
     let rewriter = |command: &str| Some(format!("rtk {command}"));
-    let response = respond(bash("ls", None).as_bytes(), None, &rewriter).unwrap_or_default();
+    let response =
+        respond(bash("git status", None).as_bytes(), None, &rewriter).unwrap_or_default();
     assert_eq!(
         parse(&response)["hookSpecificOutput"]["updatedInput"]["command"],
-        json!("rtk ls")
+        json!("rtk git status")
     );
 }
 
@@ -257,13 +290,13 @@ fn an_unquotable_tool_dir_drops_the_rewrite_and_keeps_the_agent_export() {
 
 #[test]
 fn a_rewrite_without_a_tool_dir_is_used_as_is() {
-    let rewriter = Fixed::new(Some("rtk ls"));
+    let rewriter = Fixed::new(Some("rtk git status"));
     let response = respond_with_path(
-        bash("ls", None).as_bytes(),
+        bash("git status", None).as_bytes(),
         None,
         &rewriter,
         Some(r"C:\Windows"),
     )
     .unwrap_or_default();
-    assert_eq!(command_of(&response), "rtk ls");
+    assert_eq!(command_of(&response), "rtk git status");
 }

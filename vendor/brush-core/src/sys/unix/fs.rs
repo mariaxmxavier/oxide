@@ -225,6 +225,16 @@ pub const fn try_open_special_file(_path: &Path) -> Option<Result<std::fs::File,
     None
 }
 
+/// Translates a POSIX-style path to a native one. On Unix paths are already native.
+pub fn translate_posix_path(_path: &Path) -> Option<PathBuf> {
+    None
+}
+
+/// Removes a verbatim prefix from a path. On Unix there is none, so the path is unchanged.
+pub fn simplify_verbatim_path(path: &Path) -> PathBuf {
+    path.to_path_buf()
+}
+
 /// Returns the path to the system-wide shell profile script.
 pub fn get_system_profile_path() -> Option<&'static Path> {
     Some(Path::new("/etc/profile"))

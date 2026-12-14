@@ -40,6 +40,16 @@ pub fn try_open_special_file(
     None
 }
 
+/// Translates a POSIX-style path to a native one. Stub implementation: paths are already native.
+pub fn translate_posix_path(_path: &std::path::Path) -> Option<std::path::PathBuf> {
+    None
+}
+
+/// Removes a verbatim prefix from a path. Stub implementation: returns the path unchanged.
+pub fn simplify_verbatim_path(path: &std::path::Path) -> std::path::PathBuf {
+    path.to_path_buf()
+}
+
 /// Returns the path to the system-wide shell profile script.
 ///
 /// Stub implementation that returns `None`.
